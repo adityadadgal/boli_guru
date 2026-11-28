@@ -98,7 +98,11 @@ class GeminiChatService {
                 }
             }
 
-        val candidateModels = listOf(selectedModel, FALLBACK_MODEL).distinct()
+        val candidateModels = (
+            listOf(selectedModel) +
+                GeminiQuotaResilience.orderedCandidateModels(preferFlashFirst = false) +
+                listOf(FALLBACK_MODEL)
+            ).distinct()
         var lastError: Exception? = null
 
         for (modelName in candidateModels) {

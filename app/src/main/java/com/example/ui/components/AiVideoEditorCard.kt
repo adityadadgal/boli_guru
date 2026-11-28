@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -38,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +67,7 @@ import com.example.ui.theme.BanyanContainer
 import com.example.ui.theme.BanyanGreen
 import com.example.ui.theme.BerryContainer
 import com.example.ui.theme.BerryPlum
+import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MarigoldBright
 import com.example.ui.theme.MarigoldPrimary
 import com.example.ui.theme.PeacockTeal
@@ -73,7 +76,7 @@ import kotlinx.coroutines.delay
 /**
  * Built-in AI Video Editor & Player (10s / 20s / 30s) placed directly underneath textbook photos
  * and inside the Live Assistant so poems, stories, and lessons can be converted into synchronized
- * animated videos with voice-over narration.
+ * animated videos with automatic voice-over narration and transparent error feedback.
  */
 @Composable
 fun BuiltInAiVideoEditorCard(
@@ -86,6 +89,7 @@ fun BuiltInAiVideoEditorCard(
     onSelectDuration: (VideoDurationOption) -> Unit,
     onCreateOrRegenerateVideo: (VideoDurationOption) -> Unit,
     onSpeakNarration: (String) -> Unit,
+    errorMessage: String? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -172,6 +176,52 @@ fun BuiltInAiVideoEditorCard(
                 }
             }
 
+            if (errorMessage != null && !isGenerating) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_video_error_banner")
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = "Video creation error",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onCreateOrRegenerateVideo(selectedDuration) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ErrorCoral),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("ai_video_retry_button")
+                        ) {
+                            Icon(Icons.Filled.Replay, contentDescription = null, tint = ErrorCoral, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Try Again", color = ErrorCoral, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             if (videoResult != null && videoResult.frames.isNotEmpty()) {
                 TimedAnimatedVideoPlayer(
                     result = videoResult,
@@ -184,12 +234,24 @@ fun BuiltInAiVideoEditorCard(
                     color = BerryContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = statusMessage.ifBlank { "Rendering scenes for your ${selectedDuration.seconds}-second animated video..." },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BerryPlum,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(12.dp)
-                    )
+                    ) {
+                        Text(
+                            text = statusMessage.ifBlank { "Rendering scenes for your ${selectedDuration.seconds}-second animated video..." },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BerryPlum
+                        )
+                        LinearProgressIndicator(
+                            color = BerryPlum,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                    }
                 }
             }
         }
@@ -209,6 +271,13 @@ private fun TimedAnimatedVideoPlayer(
     val frameCount = result.frames.size.coerceAtLeast(1)
     val currentFrameIndex = ((elapsedSeconds * frameCount) / totalSeconds).coerceIn(0, result.frames.lastIndex)
 
+    // Automatically narrate the poem/story voice-over as soon as the generated video starts playing
+    LaunchedEffect(result) {
+        if (result.narrationScript.isNotBlank()) {
+            onSpeakNarration(result.narrationScript)
+        }
+    }
+
     LaunchedEffect(result, isPlaying) {
         while (isPlaying) {
             delay(1000L)
@@ -219,12 +288,21 @@ private fun TimedAnimatedVideoPlayer(
     val motionTransition = rememberInfiniteTransition(label = "editor_ken_burns")
     val zoomScale by motionTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 1.12f,
+        targetValue = 1.14f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "editor_zoom"
+    )
+    val panOffset by motionTransition.animateFloat(
+        initialValue = -16f,
+        targetValue = 16f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "editor_pan"
     )
 
     val activeFrame = result.frames[currentFrameIndex]
@@ -237,7 +315,7 @@ private fun TimedAnimatedVideoPlayer(
         ) {
             Surface(shape = RoundedCornerShape(50), color = BanyanContainer) {
                 Text(
-                    text = "${totalSeconds}s AI Video • 0:${elapsedSeconds.toString().padStart(2, '0')} / 0:${totalSeconds.toString().padStart(2, '0')}",
+                    text = "${totalSeconds}s Video • Scene ${currentFrameIndex + 1}/$frameCount • 0:${elapsedSeconds.toString().padStart(2, '0')}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = BanyanGreen,
@@ -279,7 +357,7 @@ private fun TimedAnimatedVideoPlayer(
         ) {
             Crossfade(
                 targetState = activeFrame,
-                animationSpec = tween(650),
+                animationSpec = tween(700),
                 label = "editor_scene_fade"
             ) { frame ->
                 Image(
@@ -292,6 +370,11 @@ private fun TimedAnimatedVideoPlayer(
                             val s = if (isPlaying) zoomScale else 1.0f
                             scaleX = s
                             scaleY = s
+                            translationX = if (isPlaying) {
+                                if (currentFrameIndex % 2 == 0) panOffset else -panOffset
+                            } else {
+                                0f
+                            }
                         }
                 )
             }
@@ -301,7 +384,7 @@ private fun TimedAnimatedVideoPlayer(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))
                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {

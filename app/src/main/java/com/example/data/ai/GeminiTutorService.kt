@@ -20,7 +20,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val TAG = "GeminiTutorService"
-private const val MODEL_NAME = "gemini-3.8-flash"
 private const val TIMEOUT_MS = 60_000L
 
 class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
@@ -198,9 +197,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         )
     }
 
-    private fun buildModel(schema: Schema, systemInstruction: String) =
+    private fun buildModel(modelName: String, schema: Schema, systemInstruction: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = MODEL_NAME,
+            modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = schema
@@ -217,9 +216,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         studentUtterance: String,
         educationBoard: EducationBoard
     ): Result<TeachResponse> {
-        return runAiCall("conductRevisionTurn") {
+        return runAiCall("conductRevisionTurn") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language, educationBoard)
-            val model = buildModel(teachSchema, system)
+            val model = buildModel(modelName, teachSchema, system)
 
             val historyText = if (history.isEmpty()) {
                 "None (this is the start of today's revision)."
@@ -273,9 +272,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         studentNote: String,
         educationBoard: EducationBoard
     ): Result<ImageLearningResponse> {
-        return runAiCall("analyzeTextbookPage") {
+        return runAiCall("analyzeTextbookPage") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language, educationBoard)
-            val model = buildModel(imageLearningSchema, system)
+            val model = buildModel(modelName, imageLearningSchema, system)
             val scaledBitmap = scaleBitmapSafely(pageBitmap, maxDimension = 1280)
 
             val promptText = """
@@ -332,9 +331,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         questionText: String,
         questionImage: Bitmap?
     ): Result<HomeworkResponse> {
-        return runAiCall("solveHomework") {
+        return runAiCall("solveHomework") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language)
-            val model = buildModel(homeworkSchema, system)
+            val model = buildModel(modelName, homeworkSchema, system)
 
             val promptText = """
                 |Help $childName (Class $classLevel) understand and solve this homework question in ${language.englishName} (${language.nativeName}).
@@ -383,9 +382,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         topicOrRequest: String,
         styleModifier: String?
     ): Result<StoryResponse> {
-        return runAiCall("generateEducationalStory") {
+        return runAiCall("generateEducationalStory") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language)
-            val model = buildModel(storySchema, system)
+            val model = buildModel(modelName, storySchema, system)
 
             val modifierLine = if (!styleModifier.isNullOrBlank()) {
                 "Special style request from the child: $styleModifier"
@@ -432,9 +431,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         questionCount: Int,
         educationBoard: EducationBoard
     ): Result<QuizGenerationResponse> {
-        return runAiCall("generateOralQuiz") {
+        return runAiCall("generateOralQuiz") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language, educationBoard)
-            val model = buildModel(quizGenerationSchema, system)
+            val model = buildModel(modelName, quizGenerationSchema, system)
 
             val prompt = """
                 |Generate $questionCount fun, kid-friendly after-school quiz questions for $childName (Class $classLevel, Board: ${educationBoard.fullName} / ${educationBoard.textbookAuthority}) in natural, everyday ${language.englishName} (${language.nativeName}).
@@ -472,9 +471,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         questionCount: Int,
         educationBoard: EducationBoard
     ): Result<QuizGenerationResponse> {
-        return runAiCall("generateQuizFromBookPhoto") {
+        return runAiCall("generateQuizFromBookPhoto") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language, educationBoard)
-            val model = buildModel(quizGenerationSchema, system)
+            val model = buildModel(modelName, quizGenerationSchema, system)
             val scaledBitmap = scaleBitmapSafely(pageBitmap, maxDimension = 1280)
 
             val promptText = """
@@ -569,9 +568,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         educationBoard: EducationBoard,
         pageContext: String
     ): Result<QuizEvaluationResponse> {
-        return runAiCall("evaluateOralAnswer") {
+        return runAiCall("evaluateOralAnswer") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, language, educationBoard)
-            val model = buildModel(quizEvaluationSchema, system)
+            val model = buildModel(modelName, quizEvaluationSchema, system)
 
             val contextBlock = if (pageContext.isNotBlank()) {
                 "\nStory/Poem/Book Page Context:\n$pageContext\n"
@@ -613,9 +612,9 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         sessions: List<LearningSession>,
         quizAttempts: List<QuizAttempt>
     ): Result<ParentReportResponse> {
-        return runAiCall("generateParentWeeklyReport") {
+        return runAiCall("generateParentWeeklyReport") { modelName ->
             val system = BoliGuruSystemPrompt.buildContextualInstruction(childName, classLevel, parentLanguage)
-            val model = buildModel(parentReportSchema, system)
+            val model = buildModel(modelName, parentReportSchema, system)
 
             val sessionsSummary = if (sessions.isEmpty()) {
                 "No sessions logged yet this week."
@@ -665,9 +664,19 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
         }
     }
 
-    private suspend fun <T> runAiCall(operationName: String, block: suspend () -> T): Result<T> {
+    private suspend fun <T> runAiCall(
+        operationName: String,
+        preferFlashFirst: Boolean = false,
+        block: suspend (modelName: String) -> T
+    ): Result<T> {
         return try {
-            val value = withTimeout(TIMEOUT_MS) { block() }
+            val value = withTimeout(TIMEOUT_MS) {
+                GeminiQuotaResilience.executeWithModelFallback(
+                    operationName = operationName,
+                    preferFlashFirst = preferFlashFirst,
+                    block = block
+                )
+            }
             Result.success(value)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "$operationName timed out after 60s", e)
@@ -676,7 +685,8 @@ class GeminiTutorService : AIModelProvider, ImageUnderstandingProvider {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "$operationName failed", e)
-            Result.failure(Exception(e.localizedMessage ?: "Could not reach Boli-Guru right now."))
+            val friendly = GeminiQuotaResilience.formatUserFriendlyException(e)
+            Result.failure(Exception(friendly.localizedMessage ?: "Could not reach Boli-Guru right now."))
         }
     }
 

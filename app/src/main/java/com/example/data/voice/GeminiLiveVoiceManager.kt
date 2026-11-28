@@ -13,6 +13,7 @@ import com.example.core.LanguageCapability
 import com.example.core.LanguageRegistry
 import com.example.data.ai.BoliGuruSystemPrompt
 import com.example.data.ai.EducationalResourceResult
+import com.example.data.ai.GeminiQuotaResilience
 import com.example.data.ai.GeneratedVideoResult
 import com.example.data.ai.ImageLearningResponse
 import com.example.data.ai.VideoDurationOption
@@ -66,6 +67,7 @@ data class LiveVoiceState(
     val photoLessonResult: ImageLearningResponse? = null,
     val isGeneratingLessonVideo: Boolean = false,
     val lessonVideoStatus: String = "",
+    val lessonVideoError: String? = null,
     val lessonVideoResult: GeneratedVideoResult? = null,
     val selectedVideoDuration: VideoDurationOption = VideoDurationOption.MEDIUM_20S,
     val isSearchingResources: Boolean = false,
@@ -109,6 +111,11 @@ class GeminiLiveVoiceManager(context: Context? = null) {
         onStreamInterrupted: (() -> Unit)? = null
     ): Boolean {
         stopLiveConversation()
+
+        if (GeminiQuotaResilience.isLiveModelCoolingDown()) {
+            Log.w(TAG, "Skipping $LIVE_MODEL_NAME during quota cooldown; using low-quota voice assistant")
+            return false
+        }
 
         _state.value = LiveVoiceState(
             status = LiveVoiceStatus.CONNECTING,
@@ -214,6 +221,9 @@ class GeminiLiveVoiceManager(context: Context? = null) {
             cleanupSession()
             throw e
         } catch (e: Exception) {
+            if (GeminiQuotaResilience.isQuotaOrRateLimitError(e)) {
+                GeminiQuotaResilience.markLiveModelExhausted()
+            }
             Log.w(TAG, "Gemini Live unavailable (${e.message}); switching to hands-free voice assistant", e)
             cleanupSession()
             false

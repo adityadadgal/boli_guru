@@ -22,6 +22,7 @@ import org.json.JSONObject
 
 private const val TAG = "GeminiVideoStudio"
 const val VIDEO_INTERACTIONS_MODEL = "gemini-nano-banana-2.1"
+private const val FALLBACK_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
 
 enum class VideoAspectRatio(val apiValue: String, val label: String) {
     LANDSCAPE_16_9("16:9", "16:9 Landscape"),
@@ -49,9 +50,10 @@ data class GeneratedVideoResult(
 
 /**
  * Keyless AI Video Studio powered by Firebase AI Logic (`Firebase.ai`):
- * - Uses `gemini-3.8-flash` to plan child-friendly 3-scene motion storyboards & narration.
- * - Uses `gemini-nano-banana-2.1` to synthesize high-quality 16:9 or 9:16 visual frames
- *   from text prompts OR animate a user-uploaded photo into sequential motion frames.
+ * - Uses `gemini-3.8-flash` (multimodal when a scanned textbook photo is supplied) to plan
+ *   child-friendly sequential storyboards, localized captions, and spoken narration.
+ * - Uses `gemini-nano-banana-2.1` (with zero-config baseline and `gemini-3.1-flash-lite-image`
+ *   fallback) to synthesize illustrated scenes for the poem or story.
  * - Requires zero client-side API keys (authenticated via Firebase App Check).
  */
 @OptIn(PublicPreviewAPI::class)
@@ -62,30 +64,29 @@ class GeminiVideoInteractionsService(
     private val storyboardSchema by lazy {
         Schema.obj(
             properties = mapOf(
-                "narrationScript" to Schema.string(description = "Warm 2-3 sentence educational narration for children"),
+                "narrationScript" to Schema.string(description = "Warm 2-4 sentence educational voice-over narration for primary school children"),
                 "framePrompts" to Schema.array(
                     items = Schema.string(),
-                    description = "Exactly 3 sequential visual motion scene prompts showing smooth progression"
+                    description = "Sequential English visual scene prompts matching the requested scene count, showing smooth story or poem progression"
                 ),
                 "captions" to Schema.array(
                     items = Schema.string(),
-                    description = "Exactly 3 short kid-friendly captions, one per scene"
+                    description = "Short kid-friendly captions in the child's language, one per scene"
                 )
             )
         )
     }
 
-    private val storyboardModel by lazy {
+    private fun buildStoryboardModel(modelName: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = storyboardSchema
             }
         )
-    }
 
-    private fun imageModelFor(aspectRatio: VideoAspectRatio) =
+    private fun configuredImageModel(aspectRatio: VideoAspectRatio) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = VIDEO_INTERACTIONS_MODEL,
             generationConfig = generationConfig {
@@ -103,6 +104,59 @@ class GeminiVideoInteractionsService(
             }
         )
 
+    private fun baselineImageModel(modelName: String = VIDEO_INTERACTIONS_MODEL) =
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE)
+            }
+        )
+
+    /**
+     * Attempts image synthesis using the configured `gemini-nano-banana-2.1` model first,
+     * then falls back to the zero-config baseline and `gemini-3.1-flash-lite-image` if needed.
+     * Never returns fake/mock images; rethrows real failures for transparent UI reporting.
+     */
+    private suspend fun synthesizeSceneBitmap(
+        scenePrompt: String,
+        aspectRatio: VideoAspectRatio
+    ): Pair<Bitmap, String> {
+        val styledPrompt = "Vibrant Indian children's storybook animated film frame, colorful, warm classroom-safe illustration, no text or watermarks: $scenePrompt"
+        val attempts: List<Pair<String, () -> com.google.firebase.ai.GenerativeModel>> = listOf(
+            VIDEO_INTERACTIONS_MODEL to { configuredImageModel(aspectRatio) },
+            VIDEO_INTERACTIONS_MODEL to { baselineImageModel(VIDEO_INTERACTIONS_MODEL) },
+            FALLBACK_IMAGE_MODEL to { baselineImageModel(FALLBACK_IMAGE_MODEL) }
+        )
+
+        var lastError: Throwable? = null
+        for ((modelName, factory) in attempts) {
+            try {
+                val imgResp = withTimeout(60_000L) {
+                    factory().generateContent(styledPrompt)
+                }
+                val bmp = imgResp.candidates.firstOrNull()
+                    ?.content?.parts?.filterIsInstance<ImagePart>()
+                    ?.firstOrNull()?.image
+                if (bmp != null) {
+                    return bmp to modelName
+                }
+                lastError = IllegalStateException("Model $modelName returned no image frame.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Image synthesis attempt with $modelName failed: ${e.message}")
+                lastError = e
+                // If this is a hard billing/quota/App Check error, avoid redundant retries on the same model
+                val msg = e.message.orEmpty().lowercase()
+                if (msg.contains("billing") || msg.contains("blaze") || msg.contains("app check") || msg.contains("403")) {
+                    // Still allow trying the lite model once if primary failed; break if already on fallback
+                    if (modelName == FALLBACK_IMAGE_MODEL) break
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("No video frame was returned by Firebase AI Logic.")
+    }
+
     suspend fun generateVideoFromText(
         prompt: String,
         aspectRatio: VideoAspectRatio,
@@ -110,68 +164,108 @@ class GeminiVideoInteractionsService(
         languageName: String = "",
         classLevel: Int = 3,
         boardName: String = "",
+        sourceBitmap: Bitmap? = null,
         onStatusUpdate: (String) -> Unit
     ): Result<GeneratedVideoResult> {
         return try {
             val targetScenes = duration.sceneCount
             val langInstruction = if (languageName.isNotBlank()) {
-                "Write narrationScript and captions in natural everyday Class $classLevel $languageName."
+                "Write narrationScript and captions in warm, natural everyday Class $classLevel $languageName."
             } else {
                 "Write narrationScript and captions in clear, simple Class $classLevel language."
             }
             val boardNote = if (boardName.isNotBlank()) " ($boardName)" else ""
 
-            onStatusUpdate("Planning ${duration.seconds}s animated video ($targetScenes scenes)...")
-            val planResp = withTimeout(45_000L) {
-                storyboardModel.generateContent(
-                    "Plan a colorful, safe, child-friendly $targetScenes-scene animated educational video " +
-                        "(total duration: ${duration.seconds} seconds) for an Indian Class $classLevel$boardNote student about: \"$prompt\". " +
-                        "Return EXACTLY $targetScenes sequential English visual framePrompts keeping consistent characters and setting while advancing the poem/story step-by-step. " +
-                        "$langInstruction Keep narrationScript paced comfortably to fit ${duration.seconds} seconds."
-                )
+            onStatusUpdate("Planning ${duration.seconds}s story video ($targetScenes scenes)...")
+            val storyboardPrompt = buildString {
+                append("Plan a colorful, safe, child-friendly $targetScenes-scene animated educational short video ")
+                append("(total duration: ${duration.seconds} seconds) for an Indian Class $classLevel$boardNote student ")
+                append("based on this textbook poem/story/lesson: \"$prompt\". ")
+                if (sourceBitmap != null) {
+                    append("Use the attached textbook page photo to stay faithful to the exact characters, rhyme, and scenes on the page. ")
+                }
+                append("Return EXACTLY $targetScenes sequential English visual framePrompts keeping consistent characters and setting while advancing the poem/story step-by-step. ")
+                append("Return EXACTLY $targetScenes short captions. ")
+                append("$langInstruction Keep narrationScript lively and paced comfortably to fit ${duration.seconds} seconds.")
             }
-            val planJson = JSONObject(planResp.text ?: throw IllegalStateException("Empty storyboard response."))
-            val narration = planJson.optString("narrationScript", prompt)
+
+            val planResp = withTimeout(45_000L) {
+                GeminiQuotaResilience.executeWithModelFallback("videoStoryboardPlan") { modelName ->
+                    val model = buildStoryboardModel(modelName)
+                    if (sourceBitmap != null) {
+                        val scaled = scaleBitmapIfNeeded(sourceBitmap)
+                        model.generateContent(
+                            content {
+                                image(scaled)
+                                text(storyboardPrompt)
+                            }
+                        )
+                    } else {
+                        model.generateContent(storyboardPrompt)
+                    }
+                }
+            }
+
+            val planText = planResp.text?.trim().orEmpty()
+            val planJson = if (planText.startsWith("{")) {
+                JSONObject(planText)
+            } else {
+                val start = planText.indexOf('{')
+                val end = planText.lastIndexOf('}')
+                if (start >= 0 && end > start) JSONObject(planText.substring(start, end + 1))
+                else JSONObject()
+            }
+
+            val narration = planJson.optString("narrationScript", "").ifBlank { prompt }
             val promptsArray = planJson.optJSONArray("framePrompts")
             val captionsArray = planJson.optJSONArray("captions")
 
             val scenePrompts = (0 until (promptsArray?.length() ?: 0))
-                .map { promptsArray!!.getString(it) }
+                .mapNotNull { idx -> promptsArray?.optString(idx)?.takeIf { it.isNotBlank() } }
                 .take(targetScenes)
                 .ifEmpty {
                     (1..targetScenes).map { idx ->
-                        "$prompt, lively children's storybook animated scene $idx of $targetScenes"
+                        "$prompt, lively Indian children's storybook animated scene $idx of $targetScenes"
                     }
                 }
 
             val captions = (0 until (captionsArray?.length() ?: 0))
-                .map { captionsArray!!.getString(it) }
+                .mapNotNull { idx -> captionsArray?.optString(idx)?.takeIf { it.isNotBlank() } }
 
-            val imgModel = imageModelFor(aspectRatio)
             val frames = mutableListOf<AnimatedVideoFrame>()
+            var lastSceneError: Throwable? = null
+            var usedModelName = VIDEO_INTERACTIONS_MODEL
 
             scenePrompts.forEachIndexed { index, scenePrompt ->
-                onStatusUpdate("Creating ${duration.seconds}s AI video: scene ${index + 1} of ${scenePrompts.size}...")
-                val imgResp = withTimeout(60_000L) {
-                    imgModel.generateContent(
-                        "Vibrant Indian children's storybook animated film frame, bright warm lighting, no text watermark: $scenePrompt"
-                    )
-                }
-                val bmp = imgResp.candidates.firstOrNull()
-                    ?.content?.parts?.filterIsInstance<ImagePart>()
-                    ?.firstOrNull()?.image
-                if (bmp != null) {
+                onStatusUpdate("Drawing scene ${index + 1} of ${scenePrompts.size} for your ${duration.seconds}s video...")
+                try {
+                    val (bmp, modelUsed) = synthesizeSceneBitmap(scenePrompt, aspectRatio)
+                    usedModelName = modelUsed
                     frames.add(
                         AnimatedVideoFrame(
                             bitmap = bmp,
                             caption = captions.getOrNull(index).orEmpty().ifBlank { "Scene ${index + 1}" }
                         )
                     )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Scene ${index + 1} generation failed", e)
+                    lastSceneError = e
+                    // If the very first scene fails due to billing/quota/permission, stop early instead of waiting on remaining scenes
+                    val msg = e.message.orEmpty().lowercase()
+                    if (frames.isEmpty() && (msg.contains("quota") || msg.contains("billing") || msg.contains("blaze") || msg.contains("429") || msg.contains("403"))) {
+                        return Result.failure(formatActionableVideoError(e))
+                    }
                 }
             }
 
             if (frames.isEmpty()) {
-                return Result.failure(IllegalStateException("No video frames were generated by Firebase AI Logic."))
+                return Result.failure(
+                    formatActionableVideoError(
+                        lastSceneError ?: IllegalStateException("No video scenes were generated by Firebase AI Logic.")
+                    )
+                )
             }
 
             Result.success(
@@ -180,17 +274,17 @@ class GeminiVideoInteractionsService(
                     narrationScript = narration,
                     aspectRatio = aspectRatio,
                     durationSeconds = duration.seconds,
-                    modelUsed = VIDEO_INTERACTIONS_MODEL
+                    modelUsed = usedModelName
                 )
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Text-to-video timed out", e)
-            Result.failure(IllegalStateException("Video generation timed out. Please try a shorter scene!"))
+            Result.failure(IllegalStateException("Video creation timed out. Please try the 10 sec option or tap Try Again."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Text-to-video generation failed", e)
-            Result.failure(e)
+            Result.failure(formatActionableVideoError(e))
         }
     }
 
@@ -205,7 +299,7 @@ class GeminiVideoInteractionsService(
 
         return try {
             val scaledSource = scaleBitmapIfNeeded(sourceBitmap)
-            val imgModel = imageModelFor(aspectRatio)
+            val imgModel = configuredImageModel(aspectRatio)
             val frames = mutableListOf<AnimatedVideoFrame>()
 
             // Frame 1: original uploaded photo as starting frame
@@ -218,24 +312,31 @@ class GeminiVideoInteractionsService(
 
             motionSteps.forEachIndexed { idx, stepPrompt ->
                 onStatusUpdate("Animating frame ${idx + 2} of 3 (${aspectRatio.apiValue})...")
-                val resp = withTimeout(60_000L) {
-                    imgModel.generateContent(
-                        content {
-                            image(frames.last().bitmap)
-                            text(stepPrompt)
-                        }
-                    )
-                }
-                val bmp = resp.candidates.firstOrNull()
-                    ?.content?.parts?.filterIsInstance<ImagePart>()
-                    ?.firstOrNull()?.image
-                if (bmp != null) {
-                    frames.add(
-                        AnimatedVideoFrame(
-                            bitmap = bmp,
-                            caption = if (idx == 0) "In Motion" else "Lively Finale"
+                try {
+                    val resp = withTimeout(60_000L) {
+                        imgModel.generateContent(
+                            content {
+                                image(frames.last().bitmap)
+                                text(stepPrompt)
+                            }
                         )
-                    )
+                    }
+                    val bmp = resp.candidates.firstOrNull()
+                        ?.content?.parts?.filterIsInstance<ImagePart>()
+                        ?.firstOrNull()?.image
+                    if (bmp != null) {
+                        frames.add(
+                            AnimatedVideoFrame(
+                                bitmap = bmp,
+                                caption = if (idx == 0) "In Motion" else "Lively Finale"
+                            )
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Animation frame ${idx + 2} failed: ${e.message}")
+                    if (frames.size < 2) throw e
                 }
             }
 
@@ -260,8 +361,26 @@ class GeminiVideoInteractionsService(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Image animation failed", e)
-            Result.failure(e)
+            Result.failure(formatActionableVideoError(e))
         }
+    }
+
+    private fun formatActionableVideoError(err: Throwable): IllegalStateException {
+        val raw = err.localizedMessage ?: err.message ?: "Unknown AI video error"
+        val lower = raw.lowercase()
+        val friendly = when {
+            lower.contains("billing") || lower.contains("blaze") ->
+                "AI image/video generation requires the Firebase Blaze (pay-as-you-go) plan on your Firebase project. ($raw)"
+            lower.contains("quota") || lower.contains("429") || lower.contains("resource_exhausted") ->
+                "Daily AI image/video quota reached on your Firebase project. Upgrade to Blaze or try again after quota reset. ($raw)"
+            lower.contains("app check") || lower.contains("403") ->
+                "Firebase App Check rejected the AI video request. Please ensure you are running a verified build. ($raw)"
+            lower.contains("timeout") ->
+                "AI video creation took too long. Try the 10 sec video option on a stable connection."
+            else ->
+                "Could not create the AI video right now: $raw"
+        }
+        return IllegalStateException(friendly, err)
     }
 
     private fun scaleBitmapIfNeeded(bitmap: Bitmap): Bitmap {

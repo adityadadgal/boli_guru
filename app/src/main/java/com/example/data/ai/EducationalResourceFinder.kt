@@ -97,12 +97,11 @@ data class EducationalResourceResult(
  */
 class EducationalResourceFinder {
 
-    private val searchModel by lazy {
+    private fun buildSearchModel(modelName: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = modelName,
             tools = listOf(Tool.googleSearch())
         )
-    }
 
     private val crossCheckSchema by lazy {
         Schema.obj(
@@ -124,9 +123,9 @@ class EducationalResourceFinder {
         )
     }
 
-    private val crossCheckModel by lazy {
+    private fun buildCrossCheckModel(modelName: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = crossCheckSchema
@@ -151,7 +150,6 @@ class EducationalResourceFinder {
                 )
             }
         )
-    }
 
     suspend fun findFreeResources(
         topic: String,
@@ -184,7 +182,9 @@ class EducationalResourceFinder {
             """.trimMargin()
 
             val response = withTimeout(45_000L) {
-                searchModel.generateContent(prompt)
+                GeminiQuotaResilience.executeWithModelFallback("educationalResourceSearch") { modelName ->
+                    buildSearchModel(modelName).generateContent(prompt)
+                }
             }
 
             val rawText = response.text.orEmpty()
@@ -325,7 +325,9 @@ class EducationalResourceFinder {
             """.trimMargin()
 
             val checkResponse = withTimeout(25_000L) {
-                crossCheckModel.generateContent(checkPrompt)
+                GeminiQuotaResilience.executeWithModelFallback("educationalResourceCrossCheck") { modelName ->
+                    buildCrossCheckModel(modelName).generateContent(checkPrompt)
+                }
             }
             val payload = checkResponse.text.orEmpty()
             val root = JSONObject(payload)

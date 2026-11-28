@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.example.core.LanguageCapability
+import com.example.data.ai.GeminiQuotaResilience
 import com.example.data.ai.TextToSpeechProvider
 import com.example.data.ai.VoicePlaybackState
 import com.example.data.ai.VoicePlaybackStatus
@@ -144,9 +145,13 @@ class GeminiTtsProvider(context: Context) : TextToSpeechProvider {
             errorMessage = null
         )
 
-        if (preferOffline) {
-            speakWithAndroidTts(cleanText, language)
-            return
+        // Always prefer fast, unlimited, zero-quota on-device Android TTS when ready
+        // (supports Marathi, Hindi, English, and major Indian languages natively without burning Gemini quota!).
+        if (preferOffline || androidTtsReady || GeminiQuotaResilience.isCloudTtsCoolingDown()) {
+            val spokeOnDevice = speakWithAndroidTts(cleanText, language)
+            if (spokeOnDevice || preferOffline || GeminiQuotaResilience.isCloudTtsCoolingDown()) {
+                return
+            }
         }
 
         val job = scope.launch {
@@ -180,6 +185,7 @@ class GeminiTtsProvider(context: Context) : TextToSpeechProvider {
     }
 
     private suspend fun synthesizeWithModelFallback(prompt: String): ByteArray? {
+        if (GeminiQuotaResilience.isCloudTtsCoolingDown()) return null
         val models = listOf(
             PRIMARY_TTS_MODEL to primaryTtsModel,
             SECONDARY_TTS_MODEL to secondaryTtsModel
@@ -211,6 +217,10 @@ class GeminiTtsProvider(context: Context) : TextToSpeechProvider {
             } catch (e: Exception) {
                 Log.w(TAG, "TTS model $name unavailable: ${e.message}")
                 lastException = e
+                if (GeminiQuotaResilience.isQuotaOrRateLimitError(e)) {
+                    GeminiQuotaResilience.markCloudTtsExhausted()
+                    break
+                }
             }
         }
         if (lastException != null) {
@@ -335,15 +345,17 @@ class GeminiTtsProvider(context: Context) : TextToSpeechProvider {
         }
     }
 
-    private fun speakWithAndroidTts(text: String, language: LanguageCapability) {
+    private fun speakWithAndroidTts(text: String, language: LanguageCapability): Boolean {
         val tts = androidTts
         if (!androidTtsReady || tts == null) {
-            _playbackState.value = _playbackState.value.copy(
-                status = VoicePlaybackStatus.ERROR,
-                activeProvider = "Text Mode",
-                errorMessage = language.limitationNoticeNative
-            )
-            return
+            if (GeminiQuotaResilience.isCloudTtsCoolingDown()) {
+                _playbackState.value = _playbackState.value.copy(
+                    status = VoicePlaybackStatus.ERROR,
+                    activeProvider = "Text Mode",
+                    errorMessage = language.limitationNoticeNative
+                )
+            }
+            return false
         }
         val candidates = listOf(
             Locale.forLanguageTag(language.bcp47),
@@ -353,18 +365,21 @@ class GeminiTtsProvider(context: Context) : TextToSpeechProvider {
         val matchedLocale = candidates.firstOrNull { locale ->
             tts.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE
         }
-        if (matchedLocale != null) {
+        return if (matchedLocale != null) {
             requestAudioFocus()
             tts.language = matchedLocale
             tts.setSpeechRate(0.92f)
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            true
         } else {
-            // Never silently switch to English without informing the user in their selected language
-            _playbackState.value = _playbackState.value.copy(
-                status = VoicePlaybackStatus.ERROR,
-                activeProvider = "Text Mode",
-                errorMessage = language.limitationNoticeNative
-            )
+            if (GeminiQuotaResilience.isCloudTtsCoolingDown()) {
+                _playbackState.value = _playbackState.value.copy(
+                    status = VoicePlaybackStatus.ERROR,
+                    activeProvider = "Text Mode",
+                    errorMessage = language.limitationNoticeNative
+                )
+            }
+            false
         }
     }
 

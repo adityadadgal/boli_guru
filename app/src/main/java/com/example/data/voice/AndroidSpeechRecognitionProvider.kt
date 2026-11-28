@@ -14,6 +14,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.example.core.LanguageCapability
+import com.example.data.ai.GeminiQuotaResilience
 import com.example.data.ai.SpeechListeningStatus
 import com.example.data.ai.SpeechRecognitionProvider
 import com.example.data.ai.SpeechRecognitionState
@@ -70,11 +71,10 @@ class AndroidSpeechRecognitionProvider(context: Context) : SpeechRecognitionProv
     private val _recognitionState = MutableStateFlow(SpeechRecognitionState())
     override val recognitionState: StateFlow<SpeechRecognitionState> = _recognitionState.asStateFlow()
 
-    private val transcriptionModel by lazy {
+    private fun buildTranscriptionModel(modelName: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = "gemini-3.8-flash"
+            modelName = modelName
         )
-    }
 
     @SuppressLint("MissingPermission")
     override fun startListening(language: LanguageCapability, onResult: (String) -> Unit) {
@@ -87,6 +87,13 @@ class AndroidSpeechRecognitionProvider(context: Context) : SpeechRecognitionProv
         // Cancel any previous fallback recognizer
         mainHandler.post { runCatching { speechRecognizer?.destroy() }; speechRecognizer = null }
         recordingJob?.cancel()
+
+        // Prefer zero-quota on-device Android SpeechRecognizer whenever available on the phone
+        // (supports Marathi, Hindi, English, Tamil, Telugu, Gujarati, Bengali natively for FREE without burning Gemini API quota!).
+        if (SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            startAndroidSpeechRecognizerFallback(language, onResult)
+            return
+        }
 
         val minBufSize = AudioRecord.getMinBufferSize(
             RECORD_SAMPLE_RATE,
@@ -194,19 +201,24 @@ class AndroidSpeechRecognitionProvider(context: Context) : SpeechRecognitionProv
             try {
                 val wavBytes = encodePcm16MonoToWav(rawPcm, RECORD_SAMPLE_RATE)
                 val response = withTimeout(30_000L) {
-                    transcriptionModel.generateContent(
-                        content {
-                            inlineData(wavBytes, "audio/wav")
-                            text(
-                                "You are an accurate multilingual speech transcriber for Indian school children. " +
-                                    "The child's selected language is ${language.englishName} (${language.nativeName}, BCP-47 ${language.bcp47}), " +
-                                    "though they may also speak in another Indian language or English. " +
-                                    "Transcribe EXACTLY what was spoken in its natural script. " +
-                                    "Return ONLY the spoken transcript text with no quotes, labels, or explanations. " +
-                                    "If there is only silence or background noise with no speech, return an empty string."
-                            )
-                        }
-                    )
+                    GeminiQuotaResilience.executeWithModelFallback(
+                        operationName = "speechTranscription",
+                        preferFlashFirst = false
+                    ) { modelName ->
+                        buildTranscriptionModel(modelName).generateContent(
+                            content {
+                                inlineData(wavBytes, "audio/wav")
+                                text(
+                                    "You are an accurate multilingual speech transcriber for Indian school children. " +
+                                        "The child's selected language is ${language.englishName} (${language.nativeName}, BCP-47 ${language.bcp47}), " +
+                                        "though they may also speak in another Indian language or English. " +
+                                        "Transcribe EXACTLY what was spoken in its natural script. " +
+                                        "Return ONLY the spoken transcript text with no quotes, labels, or explanations. " +
+                                        "If there is only silence or background noise with no speech, return an empty string."
+                                )
+                            }
+                        )
+                    }
                 }
 
                 val transcript = response.text?.trim().orEmpty()

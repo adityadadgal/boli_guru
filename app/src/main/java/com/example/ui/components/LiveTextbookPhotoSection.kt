@@ -438,6 +438,7 @@ fun LivePhotoLessonStudioCard(
                         statusMessage = state.lessonVideoStatus,
                         videoResult = state.lessonVideoResult,
                         language = language,
+                        errorMessage = state.lessonVideoError,
                         onSelectDuration = onSelectVideoDuration,
                         onCreateOrRegenerateVideo = onCreateAiVideo,
                         onSpeakNarration = { script ->

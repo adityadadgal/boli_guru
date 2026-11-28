@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,8 +46,12 @@ import com.example.data.firestore.SavedLesson
 import com.example.data.firestore.StudentProfile
 import com.example.data.local.BuiltInCurriculumSeeds
 import com.example.data.local.CachedLessonEntity
+import com.example.data.local.DownloadedTextbookEntity
 import com.example.data.local.OfflineLearningDao
 import com.example.data.local.PendingSessionEntity
+import com.example.data.textbook.BoardTextbookRepository
+import com.example.data.textbook.PoemSearchMatch
+import com.example.data.textbook.TextbookChapterItem
 import com.example.data.voice.GeminiLiveVoiceManager
 import com.example.data.voice.LiveVoiceState
 import com.example.data.voice.LiveVoiceStatus
@@ -60,6 +65,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -113,6 +119,7 @@ data class TextbookUiState(
     val selectedVideoDuration: VideoDurationOption = VideoDurationOption.MEDIUM_20S,
     val isGeneratingAiVideo: Boolean = false,
     val aiVideoStatus: String = "",
+    val aiVideoError: String? = null,
     val aiVideoResult: GeneratedVideoResult? = null
 )
 
@@ -188,6 +195,21 @@ data class VideoStudioUiState(
     val errorMessage: String? = null
 )
 
+data class TextbookLibraryUiState(
+    val books: List<DownloadedTextbookEntity> = emptyList(),
+    val isDiscovering: Boolean = false,
+    val downloadingBookIds: Set<String> = emptySet(),
+    val isDownloadingAll: Boolean = false,
+    val statusMessage: String = "",
+    val errorMessage: String? = null,
+    val searchQuery: String = "",
+    val searchMatches: List<PoemSearchMatch> = emptyList(),
+    val activePdfBook: DownloadedTextbookEntity? = null,
+    val activePdfPageIndex: Int = 0,
+    val activePdfBitmap: Bitmap? = null,
+    val isRenderingPdfPage: Boolean = false
+)
+
 class BoliGuruViewModel(
     private val currentUserId: String,
     private val firestoreRepository: BoliGuruFirestoreRepository,
@@ -200,7 +222,8 @@ class BoliGuruViewModel(
     private val speechProvider: SpeechRecognitionProvider,
     private val liveVoiceManager: GeminiLiveVoiceManager,
     private val connectivityMonitor: ConnectivityMonitor,
-    private val resourceFinder: EducationalResourceFinder = EducationalResourceFinder()
+    private val resourceFinder: EducationalResourceFinder = EducationalResourceFinder(),
+    private val textbookRepository: BoardTextbookRepository? = null
 ) : ViewModel() {
 
     val isOnline: StateFlow<Boolean> = connectivityMonitor.isOnlineFlow
@@ -296,6 +319,9 @@ class BoliGuruViewModel(
     private val _videoState = MutableStateFlow(VideoStudioUiState())
     val videoState: StateFlow<VideoStudioUiState> = _videoState.asStateFlow()
 
+    private val _textbookLibraryState = MutableStateFlow(TextbookLibraryUiState())
+    val textbookLibraryState: StateFlow<TextbookLibraryUiState> = _textbookLibraryState.asStateFlow()
+
     private val _setupError = MutableStateFlow<String?>(null)
     val setupError: StateFlow<String?> = _setupError.asStateFlow()
 
@@ -310,12 +336,16 @@ class BoliGuruViewModel(
     private var textbookResourceJob: Job? = null
     private var textbookVideoJob: Job? = null
     private var quizJob: Job? = null
+    private var textbookObserveJob: Job? = null
+    private var textbookLibraryJob: Job? = null
+    private var pdfRenderJob: Job? = null
     @Volatile
     private var pendingManualLiveReply: CompletableDeferred<String?>? = null
 
     init {
         seedOfflineCurriculumIfNeeded()
         observeConnectivityForSync()
+        observeBoardTextbooksForProfile()
     }
 
     private fun seedOfflineCurriculumIfNeeded() {
@@ -366,6 +396,9 @@ class BoliGuruViewModel(
 
     fun activeBoard(): EducationBoard =
         EducationBoardRegistry.findByCode(currentProfile()?.educationBoard)
+
+    fun activeClassLevel(): Int =
+        (currentProfile()?.classLevel ?: 3).coerceIn(1, 5)
 
     fun parentLanguage(): LanguageCapability =
         LanguageRegistry.findByCode(currentProfile()?.parentLanguageCode ?: currentProfile()?.preferredLanguageCode)
@@ -971,8 +1004,17 @@ class BoliGuruViewModel(
     }
 
     fun generateLivePhotoAiVideo(duration: VideoDurationOption = liveVoiceManager.state.value.selectedVideoDuration) {
-        val imgResult = liveVoiceManager.state.value.photoLessonResult ?: return
-        if (!isOnline.value) return
+        val currentLiveState = liveVoiceManager.state.value
+        val imgResult = currentLiveState.photoLessonResult ?: return
+        if (!isOnline.value) {
+            liveVoiceManager.updatePhotoLessonState {
+                it.copy(
+                    isGeneratingLessonVideo = false,
+                    lessonVideoError = "Internet connection is required to create an AI short video."
+                )
+            }
+            return
+        }
         val profile = currentProfile()
         val classLevel = profile?.classLevel ?: 3
         val board = activeBoard()
@@ -983,7 +1025,7 @@ class BoliGuruViewModel(
             else -> "Lesson"
         }
         val visualPrompt = imgResult.videoScenePrompt.ifBlank {
-            "Colorful Indian children's animated $contentLabel about ${imgResult.detectedTopic}: ${imgResult.extractedTextSummary.take(220)}"
+            "Colorful Indian children's animated $contentLabel about ${imgResult.detectedTopic}: ${imgResult.extractedTextSummary.take(260)}"
         }
 
         livePhotoVideoJob?.cancel()
@@ -991,6 +1033,7 @@ class BoliGuruViewModel(
             it.copy(
                 selectedVideoDuration = duration,
                 isGeneratingLessonVideo = true,
+                lessonVideoError = null,
                 lessonVideoStatus = "Creating ${duration.seconds}s AI $contentLabel video..."
             )
         }
@@ -1002,6 +1045,7 @@ class BoliGuruViewModel(
                 languageName = detectedLang.englishName,
                 classLevel = classLevel,
                 boardName = board.shortName,
+                sourceBitmap = currentLiveState.textbookPhotoBitmap,
                 onStatusUpdate = { status ->
                     liveVoiceManager.updatePhotoLessonState {
                         it.copy(lessonVideoStatus = status)
@@ -1012,6 +1056,7 @@ class BoliGuruViewModel(
                 liveVoiceManager.updatePhotoLessonState {
                     it.copy(
                         isGeneratingLessonVideo = false,
+                        lessonVideoError = null,
                         lessonVideoStatus = "${duration.seconds}s AI $contentLabel video ready!",
                         lessonVideoResult = generated
                     )
@@ -1021,7 +1066,8 @@ class BoliGuruViewModel(
                 liveVoiceManager.updatePhotoLessonState {
                     it.copy(
                         isGeneratingLessonVideo = false,
-                        lessonVideoStatus = ""
+                        lessonVideoStatus = "",
+                        lessonVideoError = err.localizedMessage ?: "Could not create the AI video right now. Please try again."
                     )
                 }
             }
@@ -1054,6 +1100,7 @@ class BoliGuruViewModel(
                 photoLessonResult = null,
                 isGeneratingLessonVideo = false,
                 lessonVideoStatus = "",
+                lessonVideoError = null,
                 lessonVideoResult = null,
                 isSearchingResources = false,
                 educationalResource = null,
@@ -1664,8 +1711,15 @@ class BoliGuruViewModel(
     }
 
     fun generateTextbookAiVideo(duration: VideoDurationOption = _textbookState.value.selectedVideoDuration) {
-        val imgResult = _textbookState.value.result ?: return
-        if (!isOnline.value) return
+        val currentState = _textbookState.value
+        val imgResult = currentState.result ?: return
+        if (!isOnline.value) {
+            _textbookState.value = currentState.copy(
+                isGeneratingAiVideo = false,
+                aiVideoError = "Internet connection is required to create an AI short video."
+            )
+            return
+        }
         val profile = currentProfile()
         val classLevel = profile?.classLevel ?: 3
         val board = activeBoard()
@@ -1676,13 +1730,22 @@ class BoliGuruViewModel(
             else -> "Lesson"
         }
         val visualPrompt = imgResult.videoScenePrompt.ifBlank {
-            "Colorful Indian children's animated $contentLabel about ${imgResult.detectedTopic}: ${imgResult.extractedTextSummary.take(220)}"
+            "Colorful Indian children's animated $contentLabel about ${imgResult.detectedTopic}: ${imgResult.extractedTextSummary.take(260)}"
+        }
+        val sourceBitmap = currentState.selectedBitmap?.let { bmp ->
+            if (currentState.rotationDegrees != 0f) {
+                val matrix = android.graphics.Matrix().apply { postRotate(currentState.rotationDegrees) }
+                Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            } else {
+                bmp
+            }
         }
 
         textbookVideoJob?.cancel()
         _textbookState.value = _textbookState.value.copy(
             selectedVideoDuration = duration,
             isGeneratingAiVideo = true,
+            aiVideoError = null,
             aiVideoStatus = "Creating ${duration.seconds}s AI $contentLabel video..."
         )
         textbookVideoJob = viewModelScope.launch {
@@ -1693,6 +1756,7 @@ class BoliGuruViewModel(
                 languageName = detectedLang.englishName,
                 classLevel = classLevel,
                 boardName = board.shortName,
+                sourceBitmap = sourceBitmap,
                 onStatusUpdate = { status ->
                     _textbookState.value = _textbookState.value.copy(aiVideoStatus = status)
                 }
@@ -1700,6 +1764,7 @@ class BoliGuruViewModel(
             videoRes.onSuccess { generated ->
                 _textbookState.value = _textbookState.value.copy(
                     isGeneratingAiVideo = false,
+                    aiVideoError = null,
                     aiVideoStatus = "${duration.seconds}s AI $contentLabel video ready!",
                     aiVideoResult = generated
                 )
@@ -1707,7 +1772,8 @@ class BoliGuruViewModel(
                 Log.w(TAG, "Textbook AI video generation failed: ${err.message}")
                 _textbookState.value = _textbookState.value.copy(
                     isGeneratingAiVideo = false,
-                    aiVideoStatus = ""
+                    aiVideoStatus = "",
+                    aiVideoError = err.localizedMessage ?: "Could not create the AI video right now. Please try again."
                 )
             }
         }
@@ -1741,6 +1807,7 @@ class BoliGuruViewModel(
             evaluationFeedback = null,
             educationalResource = null,
             aiVideoResult = null,
+            aiVideoError = null,
             isSearchingResources = false,
             isGeneratingAiVideo = false
         )
@@ -2585,6 +2652,7 @@ class BoliGuruViewModel(
             runCatching {
                 offlineDao.clearUserCachedLessons()
                 offlineDao.clearPendingSessions()
+                offlineDao.clearAllTextbooks()
             }
             _parentState.value = _parentState.value.copy(
                 isDeletingData = false,
@@ -2593,6 +2661,365 @@ class BoliGuruViewModel(
             )
             if (result.isSuccess) onComplete()
         }
+    }
+
+    // --- OFFLINE CLASS & BOARD TEXTBOOK LIBRARY + POEM/STORY FINDER ---
+
+    private fun observeBoardTextbooksForProfile() {
+        val repo = textbookRepository ?: return
+        viewModelScope.launch {
+            profileState
+                .map { state ->
+                    val profile = (state as? DataUiState.Success)?.data
+                    if (profile != null) {
+                        val boardCode = EducationBoardRegistry.findByCode(profile.educationBoard).code
+                        boardCode to profile.classLevel.coerceIn(1, 5)
+                    } else {
+                        null
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { pair ->
+                    textbookObserveJob?.cancel()
+                    if (pair == null) return@collect
+                    val (boardCode, classLevel) = pair
+                    textbookObserveJob = viewModelScope.launch {
+                        repo.observeTextbooks(boardCode, classLevel).collect { books ->
+                            val current = _textbookLibraryState.value
+                            val updatedMatches = BoardTextbookRepository.searchChaptersAcrossBooks(
+                                books = books,
+                                query = current.searchQuery
+                            )
+                            _textbookLibraryState.value = current.copy(
+                                books = books,
+                                searchMatches = updatedMatches
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    fun officialPortalUrlForActiveBoard(): String {
+        val board = activeBoard()
+        return textbookRepository?.officialPortalUrlForBoard(board) ?: "https://diksha.gov.in/"
+    }
+
+    fun discoverBoardTextbooksIfEmpty() {
+        val state = _textbookLibraryState.value
+        if (state.books.isEmpty() && !state.isDiscovering && isOnline.value) {
+            discoverBoardTextbooks()
+        }
+    }
+
+    fun discoverBoardTextbooks() {
+        val repo = textbookRepository ?: return
+        val board = activeBoard()
+        val classLevel = activeClassLevel()
+        val language = activeLanguage()
+        if (!isOnline.value) {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                errorMessage = "You are offline. Downloaded books and poems are still available below!"
+            )
+            return
+        }
+        textbookLibraryJob?.cancel()
+        textbookLibraryJob = viewModelScope.launch {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                isDiscovering = true,
+                errorMessage = null,
+                statusMessage = "Finding official Class $classLevel (${board.shortName}) books..."
+            )
+            val result = repo.discoverBoardTextbooks(board, classLevel, language)
+            result.fold(
+                onSuccess = { discovered ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        isDiscovering = false,
+                        statusMessage = "Found ${discovered.size} Class $classLevel (${board.shortName}) textbooks! Tap Download to save offline."
+                    )
+                },
+                onFailure = { error ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        isDiscovering = false,
+                        statusMessage = "",
+                        errorMessage = error.message ?: "Could not fetch books right now. Please try again."
+                    )
+                }
+            )
+        }
+    }
+
+    fun downloadSingleTextbook(book: DownloadedTextbookEntity) {
+        val repo = textbookRepository ?: return
+        if (!isOnline.value) {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                errorMessage = "Internet needed once to download \"${book.title}\" for offline use."
+            )
+            return
+        }
+        val board = activeBoard()
+        val language = activeLanguage()
+        viewModelScope.launch {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                downloadingBookIds = _textbookLibraryState.value.downloadingBookIds + book.bookId,
+                errorMessage = null,
+                statusMessage = "Downloading ${book.title}..."
+            )
+            val result = repo.downloadTextbook(
+                book = book,
+                board = board,
+                language = language,
+                onStatus = { msg ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(statusMessage = msg)
+                }
+            )
+            result.fold(
+                onSuccess = { updated ->
+                    val chapterCount = BoardTextbookRepository.parseChapters(updated.chaptersJson).size
+                    val pdfSuffix = if (updated.pageCount > 0) " + ${updated.pageCount}-page PDF" else ""
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        downloadingBookIds = _textbookLibraryState.value.downloadingBookIds - book.bookId,
+                        statusMessage = "Saved ${updated.title} offline ($chapterCount poems/chapters$pdfSuffix)."
+                    )
+                },
+                onFailure = { error ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        downloadingBookIds = _textbookLibraryState.value.downloadingBookIds - book.bookId,
+                        statusMessage = "",
+                        errorMessage = error.message ?: "Could not download ${book.title}."
+                    )
+                }
+            )
+        }
+    }
+
+    fun downloadAllBoardTextbooks() {
+        val repo = textbookRepository ?: return
+        if (!isOnline.value) {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                errorMessage = "Please connect to the internet once to download all Class ${activeClassLevel()} books."
+            )
+            return
+        }
+        val board = activeBoard()
+        val classLevel = activeClassLevel()
+        val language = activeLanguage()
+
+        textbookLibraryJob?.cancel()
+        textbookLibraryJob = viewModelScope.launch {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                isDownloadingAll = true,
+                errorMessage = null,
+                statusMessage = "Preparing all Class $classLevel (${board.shortName}) books..."
+            )
+            var booksToSave = _textbookLibraryState.value.books
+            if (booksToSave.isEmpty()) {
+                val discovered = repo.discoverBoardTextbooks(board, classLevel, language)
+                booksToSave = discovered.getOrElse { error ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        isDownloadingAll = false,
+                        statusMessage = "",
+                        errorMessage = error.message ?: "Could not find books to download."
+                    )
+                    return@launch
+                }
+            }
+
+            val pending = booksToSave.filter { !it.isDownloaded }.ifEmpty { booksToSave }
+            var savedCount = 0
+            pending.forEachIndexed { idx, book ->
+                _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                    downloadingBookIds = _textbookLibraryState.value.downloadingBookIds + book.bookId,
+                    statusMessage = "Downloading ${idx + 1}/${pending.size}: ${book.title}..."
+                )
+                val res = repo.downloadTextbook(
+                    book = book,
+                    board = board,
+                    language = language,
+                    onStatus = { msg ->
+                        _textbookLibraryState.value = _textbookLibraryState.value.copy(statusMessage = msg)
+                    }
+                )
+                if (res.isSuccess) savedCount++
+                _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                    downloadingBookIds = _textbookLibraryState.value.downloadingBookIds - book.bookId
+                )
+            }
+
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                isDownloadingAll = false,
+                statusMessage = if (savedCount > 0) {
+                    "Downloaded $savedCount Class $classLevel (${board.shortName}) books offline! Search any poem or story below."
+                } else {
+                    ""
+                },
+                errorMessage = if (savedCount == 0) "Could not download books right now. Please try again." else null
+            )
+        }
+    }
+
+    fun importLocalTextbookPdf(uri: Uri, displayName: String, subject: String = "Textbook PDF") {
+        val repo = textbookRepository ?: return
+        val board = activeBoard()
+        val classLevel = activeClassLevel()
+        val language = activeLanguage()
+        viewModelScope.launch {
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                errorMessage = null,
+                statusMessage = "Importing PDF textbook..."
+            )
+            val result = repo.importLocalPdf(
+                uri = uri,
+                displayTitle = displayName,
+                subject = subject,
+                board = board,
+                classLevel = classLevel,
+                languageCode = language.code
+            )
+            result.fold(
+                onSuccess = { book ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        statusMessage = "Added \"${book.title}\" (${book.pageCount} pages) to offline books!"
+                    )
+                },
+                onFailure = { error ->
+                    _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                        statusMessage = "",
+                        errorMessage = error.message ?: "Could not import PDF file."
+                    )
+                }
+            )
+        }
+    }
+
+    fun deleteDownloadedTextbook(book: DownloadedTextbookEntity) {
+        val repo = textbookRepository ?: return
+        viewModelScope.launch {
+            if (_textbookLibraryState.value.activePdfBook?.bookId == book.bookId) {
+                closePdfReader()
+            }
+            repo.deleteTextbook(book)
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                statusMessage = "Removed ${book.title}."
+            )
+        }
+    }
+
+    fun updateTextbookSearchQuery(query: String) {
+        val current = _textbookLibraryState.value
+        val matches = BoardTextbookRepository.searchChaptersAcrossBooks(current.books, query)
+        _textbookLibraryState.value = current.copy(
+            searchQuery = query,
+            searchMatches = matches
+        )
+    }
+
+    fun listenForPoemSearch() {
+        val lang = activeLanguage()
+        startVoiceListening(lang) { spoken ->
+            val cleaned = spoken.trim()
+            if (cleaned.isNotBlank()) {
+                updateTextbookSearchQuery(cleaned)
+            }
+        }
+    }
+
+    fun speakChapterExplanation(book: DownloadedTextbookEntity, chapter: TextbookChapterItem) {
+        val lang = activeLanguage()
+        val script = buildString {
+            append("${book.title}. ")
+            append("${chapter.title}. ")
+            if (chapter.keyLines.isNotBlank()) {
+                append("${chapter.keyLines}. ")
+            }
+            if (chapter.summary.isNotBlank()) {
+                append(chapter.summary)
+            }
+        }.trim()
+        if (script.isNotBlank()) {
+            speakText(script, lang)
+        }
+    }
+
+    fun startQuizForTextbookChapter(book: DownloadedTextbookEntity, chapter: TextbookChapterItem) {
+        startOralQuiz(
+            subject = book.subject,
+            topic = "${chapter.title} (${book.title})",
+            difficulty = QuizDifficulty.EASY
+        )
+    }
+
+    fun openPdfReader(book: DownloadedTextbookEntity, pageIndex: Int = 0) {
+        val path = book.localPdfPath ?: return
+        val maxPage = (book.pageCount - 1).coerceAtLeast(0)
+        val safePage = pageIndex.coerceIn(0, maxPage)
+        _textbookLibraryState.value = _textbookLibraryState.value.copy(
+            activePdfBook = book,
+            activePdfPageIndex = safePage,
+            isRenderingPdfPage = true,
+            errorMessage = null
+        )
+        loadPdfPage(path, safePage)
+    }
+
+    fun navigatePdfPage(delta: Int) {
+        val current = _textbookLibraryState.value
+        val book = current.activePdfBook ?: return
+        val path = book.localPdfPath ?: return
+        val maxPage = (book.pageCount - 1).coerceAtLeast(0)
+        val target = (current.activePdfPageIndex + delta).coerceIn(0, maxPage)
+        if (target == current.activePdfPageIndex && current.activePdfBitmap != null) return
+        _textbookLibraryState.value = current.copy(
+            activePdfPageIndex = target,
+            isRenderingPdfPage = true
+        )
+        loadPdfPage(path, target)
+    }
+
+    private fun loadPdfPage(localPdfPath: String, pageIndex: Int) {
+        val repo = textbookRepository ?: return
+        pdfRenderJob?.cancel()
+        pdfRenderJob = viewModelScope.launch {
+            val bitmap = repo.renderPdfPage(localPdfPath, pageIndex)
+            _textbookLibraryState.value = _textbookLibraryState.value.copy(
+                activePdfBitmap = bitmap,
+                isRenderingPdfPage = false,
+                errorMessage = if (bitmap == null) "Could not render this PDF page." else null
+            )
+        }
+    }
+
+    fun closePdfReader() {
+        pdfRenderJob?.cancel()
+        _textbookLibraryState.value = _textbookLibraryState.value.copy(
+            activePdfBook = null,
+            activePdfPageIndex = 0,
+            activePdfBitmap = null,
+            isRenderingPdfPage = false
+        )
+    }
+
+    fun sendActivePdfPageToVoiceOver(): Boolean {
+        val current = _textbookLibraryState.value
+        val bitmap = current.activePdfBitmap ?: return false
+        val book = current.activePdfBook
+        val pageLabel = if (book != null) {
+            "From ${book.title} (Class ${book.classLevel} ${book.boardName}), Page ${current.activePdfPageIndex + 1}"
+        } else {
+            ""
+        }
+        setTextbookBitmap(bitmap)
+        analyzeTextbookPage(studentNote = pageLabel)
+        closePdfReader()
+        return true
+    }
+
+    fun sendActivePdfPageToQuiz(): Boolean {
+        val bitmap = _textbookLibraryState.value.activePdfBitmap ?: return false
+        setQuizBookPhoto(bitmap)
+        startBookPhotoQuiz(QuizDifficulty.EASY)
+        closePdfReader()
+        return true
     }
 
     override fun onCleared() {
@@ -2605,6 +3032,9 @@ class BoliGuruViewModel(
         textbookResourceJob?.cancel()
         textbookVideoJob?.cancel()
         quizJob?.cancel()
+        textbookObserveJob?.cancel()
+        textbookLibraryJob?.cancel()
+        pdfRenderJob?.cancel()
         pendingManualLiveReply?.cancel()
         ttsProvider.release()
         speechProvider.release()

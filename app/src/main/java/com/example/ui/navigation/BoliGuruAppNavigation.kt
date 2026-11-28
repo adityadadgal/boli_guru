@@ -42,6 +42,7 @@ import com.example.data.auth.authStateFlow
 import com.example.data.auth.signOutFromBoliGuru
 import com.example.data.firestore.BoliGuruFirestoreRepository
 import com.example.data.local.BoliGuruDatabase
+import com.example.data.textbook.BoardTextbookRepository
 import com.example.data.voice.AndroidSpeechRecognitionProvider
 import com.example.data.voice.GeminiLiveVoiceManager
 import com.example.data.voice.GeminiTtsProvider
@@ -53,6 +54,7 @@ import com.example.ui.screens.LiveVoiceScreen
 import com.example.ui.screens.ParentModeScreen
 import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.TextbookCameraScreen
+import com.example.ui.screens.TextbookLibraryScreen
 import com.example.ui.screens.VoiceQuizScreen
 import com.example.viewmodel.BoliGuruViewModel
 import com.example.viewmodel.DataUiState
@@ -63,6 +65,7 @@ object BoliGuruRoutes {
     const val HOME = "home"
     const val LIVE_VOICE = "live_voice"
     const val TEXTBOOK_CAMERA = "textbook_camera"
+    const val TEXTBOOK_LIBRARY = "textbook_library"
     const val VOICE_QUIZ = "voice_quiz"
     const val PROGRESS = "progress"
     const val PARENT_MODE = "parent_mode"
@@ -104,6 +107,7 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
                 val speechProvider = AndroidSpeechRecognitionProvider(app)
                 val liveVoiceManager = GeminiLiveVoiceManager(app)
                 val connectivityMonitor = ConnectivityMonitor(app)
+                val textbookRepository = BoardTextbookRepository(app, offlineDao)
                 BoliGuruViewModel(
                     currentUserId = userId,
                     firestoreRepository = firestoreRepository,
@@ -115,7 +119,8 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
                     ttsProvider = ttsProvider,
                     speechProvider = speechProvider,
                     liveVoiceManager = liveVoiceManager,
-                    connectivityMonitor = connectivityMonitor
+                    connectivityMonitor = connectivityMonitor,
+                    textbookRepository = textbookRepository
                 )
             }
         }
@@ -212,6 +217,7 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
                 val speechState by viewModel.speechRecognitionState.collectAsStateWithLifecycle()
                 val liveVoiceState by viewModel.liveVoiceState.collectAsStateWithLifecycle()
                 val textbookState by viewModel.textbookState.collectAsStateWithLifecycle()
+                val textbookLibraryState by viewModel.textbookLibraryState.collectAsStateWithLifecycle()
                 val quizState by viewModel.quizState.collectAsStateWithLifecycle()
                 val parentState by viewModel.parentState.collectAsStateWithLifecycle()
 
@@ -227,7 +233,7 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
 
                 NavHost(
                     navController = navController,
-                    startDestination = BoliGuruRoutes.LIVE_VOICE
+                    startDestination = BoliGuruRoutes.HOME
                 ) {
                     composable(BoliGuruRoutes.HOME) {
                         HomeScreen(
@@ -235,6 +241,7 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
                             language = activeLanguage,
                             isOnline = isOnline,
                             pendingSyncCount = pendingSyncCount,
+                            downloadedTextbookCount = textbookLibraryState.books.count { it.isDownloaded },
                             playbackState = playbackState,
                             onSelectLanguage = { viewModel.selectStudentLanguage(it) },
                             onSelectBoard = { viewModel.selectEducationBoard(it) },
@@ -254,6 +261,7 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
                                 }
                             },
                             onOpenTextbookCamera = { navController.navigate(BoliGuruRoutes.TEXTBOOK_CAMERA) },
+                            onOpenTextbookLibrary = { navController.navigate(BoliGuruRoutes.TEXTBOOK_LIBRARY) },
                             onOpenVoiceQuiz = { navController.navigate(BoliGuruRoutes.VOICE_QUIZ) },
                             onOpenProgress = { navController.navigate(BoliGuruRoutes.PROGRESS) },
                             onOpenParentMode = { navController.navigate(BoliGuruRoutes.PARENT_MODE) }
@@ -323,6 +331,67 @@ private fun AuthenticatedBoliGuruFlow(userId: String) {
                             onStopListening = { viewModel.stopVoiceListening() },
                             onAnswerQuizQuestion = { question, answer ->
                                 viewModel.answerTextbookQuizQuestion(question, answer)
+                            }
+                        )
+                    }
+
+                    composable(BoliGuruRoutes.TEXTBOOK_LIBRARY) {
+                        TextbookLibraryScreen(
+                            state = textbookLibraryState,
+                            classLevel = profile.classLevel,
+                            board = activeBoard,
+                            language = activeLanguage,
+                            isOnline = isOnline,
+                            officialPortalUrl = viewModel.officialPortalUrlForActiveBoard(),
+                            playbackState = playbackState,
+                            speechState = speechState,
+                            onBack = {
+                                viewModel.stopSpeaking()
+                                viewModel.stopVoiceListening()
+                                viewModel.closePdfReader()
+                                navController.popBackStack()
+                            },
+                            onAutoDiscoverIfEmpty = { viewModel.discoverBoardTextbooksIfEmpty() },
+                            onDiscoverBooks = { viewModel.discoverBoardTextbooks() },
+                            onDownloadBook = { book -> viewModel.downloadSingleTextbook(book) },
+                            onDownloadAllBooks = { viewModel.downloadAllBoardTextbooks() },
+                            onImportLocalPdf = { uri, fileName ->
+                                viewModel.importLocalTextbookPdf(uri, fileName)
+                            },
+                            onDeleteBook = { book -> viewModel.deleteDownloadedTextbook(book) },
+                            onSearchQueryChange = { q -> viewModel.updateTextbookSearchQuery(q) },
+                            onVoiceSearch = { viewModel.listenForPoemSearch() },
+                            onStopVoiceSearch = { viewModel.stopVoiceListening() },
+                            onSpeakChapter = { book, chapter ->
+                                viewModel.speakChapterExplanation(book, chapter)
+                            },
+                            onStopSpeaking = { viewModel.stopSpeaking() },
+                            onReplaySpeaking = { viewModel.replayLastSpoken(activeLanguage) },
+                            onQuizChapter = { book, chapter ->
+                                viewModel.startQuizForTextbookChapter(book, chapter)
+                                navController.navigate(BoliGuruRoutes.VOICE_QUIZ)
+                            },
+                            onAskLiveTeacherAboutQuery = { query ->
+                                viewModel.stopSpeaking()
+                                viewModel.startLiveVoiceTeacher(topicHint = query)
+                                if (!navController.popBackStack(BoliGuruRoutes.LIVE_VOICE, inclusive = false)) {
+                                    navController.navigate(BoliGuruRoutes.LIVE_VOICE) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
+                            onOpenPdfReader = { book -> viewModel.openPdfReader(book) },
+                            onNavigatePdfPage = { delta -> viewModel.navigatePdfPage(delta) },
+                            onClosePdfReader = { viewModel.closePdfReader() },
+                            onExplainActivePdfPage = {
+                                if (viewModel.sendActivePdfPageToVoiceOver()) {
+                                    navController.navigate(BoliGuruRoutes.TEXTBOOK_CAMERA)
+                                }
+                            },
+                            onQuizActivePdfPage = {
+                                if (viewModel.sendActivePdfPageToQuiz()) {
+                                    navController.navigate(BoliGuruRoutes.VOICE_QUIZ)
+                                }
                             }
                         )
                     }

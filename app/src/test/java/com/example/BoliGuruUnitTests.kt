@@ -356,4 +356,95 @@ class BoliGuruUnitTests {
         assertTrue(enScript.contains("Option A:"))
         assertTrue(enScript.contains("Option D:"))
     }
+
+    @Test
+    fun boardTextbookRepository_serializesChaptersAndFindsMarathiAndEnglishPoems() {
+        val chapters = listOf(
+            com.example.data.textbook.TextbookChapterItem(
+                number = 1,
+                title = "पाऊस",
+                type = "POEM",
+                summary = "पावसाळ्यातील निसर्गाचे सुंदर वर्णन करणारी कविता.",
+                keyLines = "टपटप थेंब पडती धरणीवर"
+            ),
+            com.example.data.textbook.TextbookChapterItem(
+                number = 2,
+                title = "चंदोबा चंदोबा भागलास का",
+                type = "POEM",
+                summary = "लहान मुलांची आवडती चंदोबाची कविता.",
+                keyLines = "चंदोबा चंदोबा भागलास का"
+            ),
+            com.example.data.textbook.TextbookChapterItem(
+                number = 3,
+                title = "Water Cycle Adventure",
+                type = "LESSON",
+                summary = "How clouds form from sunlight and rain falls back to earth."
+            )
+        )
+
+        val json = com.example.data.textbook.BoardTextbookRepository.serializeChapters(chapters)
+        val restored = com.example.data.textbook.BoardTextbookRepository.parseChapters(json)
+        assertEquals(3, restored.size)
+        assertEquals("पाऊस", restored[0].title)
+        assertEquals("POEM", restored[0].type)
+
+        val book = com.example.data.local.DownloadedTextbookEntity(
+            bookId = "MSBSHSE_cls3_marathi_mr",
+            title = "मराठी बालभारती इयत्ता तिसरी",
+            subject = "Marathi",
+            classLevel = 3,
+            boardCode = "MSBSHSE",
+            boardName = "Maharashtra State Board",
+            languageCode = "mr",
+            publisher = "Balbharati",
+            sourceUrl = "",
+            officialPortalUrl = "https://cart.ebalbharati.in/BalBooks/ebook.aspx",
+            localPdfPath = null,
+            pageCount = 0,
+            chaptersJson = json,
+            isDownloaded = true,
+            downloadedAtMillis = 1_700_000_000_000L
+        )
+
+        val marathiMatches = com.example.data.textbook.BoardTextbookRepository.searchChaptersAcrossBooks(
+            books = listOf(book),
+            query = "चंदोबा"
+        )
+        assertEquals(1, marathiMatches.size)
+        assertEquals("चंदोबा चंदोबा भागलास का", marathiMatches.first().chapter.title)
+
+        val englishMatches = com.example.data.textbook.BoardTextbookRepository.searchChaptersAcrossBooks(
+            books = listOf(book),
+            query = "water cycle"
+        )
+        assertEquals(1, englishMatches.size)
+        assertEquals("Water Cycle Adventure", englishMatches.first().chapter.title)
+    }
+
+    @Test
+    fun geminiQuotaResilience_detectsQuotaAndFailsOverBetweenModels() {
+        com.example.data.ai.GeminiQuotaResilience.resetCooldownsForTesting()
+        assertTrue(
+            com.example.data.ai.GeminiQuotaResilience.isQuotaOrRateLimitError(
+                RuntimeException("HTTP 429 RESOURCE_EXHAUSTED: Quota exceeded for model")
+            )
+        )
+        assertEquals(
+            listOf(
+                com.example.data.ai.GeminiQuotaResilience.HIGH_VOLUME_MODEL,
+                com.example.data.ai.GeminiQuotaResilience.STANDARD_FLASH_MODEL
+            ),
+            com.example.data.ai.GeminiQuotaResilience.orderedCandidateModels(preferFlashFirst = false)
+        )
+
+        // Marking flash-lite exhausted automatically promotes gemini-3.8-flash first
+        com.example.data.ai.GeminiQuotaResilience.markModelQuotaExhausted(
+            com.example.data.ai.GeminiQuotaResilience.HIGH_VOLUME_MODEL
+        )
+        assertEquals(
+            com.example.data.ai.GeminiQuotaResilience.STANDARD_FLASH_MODEL,
+            com.example.data.ai.GeminiQuotaResilience.orderedCandidateModels(preferFlashFirst = false).first()
+        )
+        com.example.data.ai.GeminiQuotaResilience.resetCooldownsForTesting()
+    }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.BarChart
@@ -67,6 +68,7 @@ import com.example.ui.theme.MarigoldBright
 import com.example.ui.theme.MarigoldContainer
 import com.example.ui.theme.MarigoldPrimary
 import com.example.ui.theme.OnBerryContainer
+import com.example.ui.theme.OnPeacockContainer
 import com.example.ui.theme.OnTurmericContainer
 import com.example.ui.theme.PeacockContainer
 import com.example.ui.theme.PeacockTeal
@@ -79,6 +81,7 @@ fun HomeScreen(
     language: LanguageCapability,
     isOnline: Boolean,
     pendingSyncCount: Int,
+    downloadedTextbookCount: Int = 0,
     playbackState: VoicePlaybackState,
     onSelectLanguage: (String) -> Unit,
     onSelectBoard: (String) -> Unit,
@@ -87,6 +90,7 @@ fun HomeScreen(
     onReplaySpeaking: () -> Unit,
     onOpenLiveVoice: () -> Unit,
     onOpenTextbookCamera: () -> Unit,
+    onOpenTextbookLibrary: () -> Unit,
     onOpenVoiceQuiz: () -> Unit,
     onOpenProgress: () -> Unit,
     onOpenParentMode: () -> Unit
@@ -414,6 +418,74 @@ fun HomeScreen(
                                 text = "Voice-over, Class ${profile.classLevel} (${activeBoard.shortName}) videos & 10s–30s AI Video Creator",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF4A1900).copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // FEATURED CARD: My Textbooks (Download Class + Board books & find poems offline)
+            item {
+                Surface(
+                    onClick = onOpenTextbookLibrary,
+                    shape = RoundedCornerShape(24.dp),
+                    color = PeacockContainer,
+                    border = BorderStroke(1.dp, PeacockTeal.copy(alpha = 0.3f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_textbook_library_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(PeacockTeal)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = "My Textbooks",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "My Textbooks",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnPeacockContainer
+                                )
+                                if (downloadedTextbookCount > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = PeacockTeal
+                                    ) {
+                                        Text(
+                                            text = "$downloadedTextbookCount Offline",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Download Class ${profile.classLevel} (${activeBoard.shortName}) books & search any poem or story offline",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = OnPeacockContainer.copy(alpha = 0.85f)
                             )
                         }
                     }

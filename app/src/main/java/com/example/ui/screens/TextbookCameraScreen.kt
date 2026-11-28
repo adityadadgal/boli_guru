@@ -565,6 +565,7 @@ fun TextbookCameraScreen(
                                     statusMessage = state.aiVideoStatus,
                                     videoResult = state.aiVideoResult,
                                     language = detectedLang,
+                                    errorMessage = state.aiVideoError,
                                     onSelectDuration = onSelectVideoDuration,
                                     onCreateOrRegenerateVideo = onCreateAiVideo,
                                     onSpeakNarration = { script ->

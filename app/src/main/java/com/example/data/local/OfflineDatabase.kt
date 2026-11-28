@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "cached_lessons")
@@ -43,6 +45,30 @@ data class PendingSessionEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
+/**
+ * Local offline storage for Class (1-5) + Education Board school textbooks downloaded from
+ * official free government portals (eBalbharati, NCERT, DIKSHA, State SCERTs) or imported
+ * by the parent/student. Stores both the offline poem/chapter index JSON and optional local PDF path.
+ */
+@Entity(tableName = "downloaded_textbooks")
+data class DownloadedTextbookEntity(
+    @PrimaryKey val bookId: String,
+    val title: String,
+    val subject: String,
+    val classLevel: Int,
+    val boardCode: String,
+    val boardName: String,
+    val languageCode: String,
+    val publisher: String,
+    val sourceUrl: String,
+    val officialPortalUrl: String,
+    val localPdfPath: String? = null,
+    val pageCount: Int = 0,
+    val chaptersJson: String = "[]",
+    val isDownloaded: Boolean = false,
+    val downloadedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface OfflineLearningDao {
     @Query("SELECT * FROM cached_lessons ORDER BY isBuiltIn ASC, savedAtMillis DESC")
@@ -74,11 +100,48 @@ interface OfflineLearningDao {
 
     @Query("DELETE FROM pending_sync_sessions")
     suspend fun clearPendingSessions()
+
+    // --- Board & Class Textbook Library ---
+
+    @Query(
+        "SELECT * FROM downloaded_textbooks " +
+            "WHERE boardCode = :boardCode AND classLevel = :classLevel " +
+            "ORDER BY isDownloaded DESC, subject ASC, title ASC"
+    )
+    fun observeTextbooksForBoardAndClass(
+        boardCode: String,
+        classLevel: Int
+    ): Flow<List<DownloadedTextbookEntity>>
+
+    @Query("SELECT * FROM downloaded_textbooks ORDER BY isDownloaded DESC, downloadedAtMillis DESC")
+    fun observeAllTextbooks(): Flow<List<DownloadedTextbookEntity>>
+
+    @Query("SELECT * FROM downloaded_textbooks WHERE boardCode = :boardCode AND classLevel = :classLevel")
+    suspend fun getTextbooksForBoardAndClass(
+        boardCode: String,
+        classLevel: Int
+    ): List<DownloadedTextbookEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTextbook(book: DownloadedTextbookEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTextbooks(books: List<DownloadedTextbookEntity>)
+
+    @Query("DELETE FROM downloaded_textbooks WHERE bookId = :bookId")
+    suspend fun deleteTextbookById(bookId: String)
+
+    @Query("DELETE FROM downloaded_textbooks")
+    suspend fun clearAllTextbooks()
 }
 
 @Database(
-    entities = [CachedLessonEntity::class, PendingSessionEntity::class],
-    version = 1,
+    entities = [
+        CachedLessonEntity::class,
+        PendingSessionEntity::class,
+        DownloadedTextbookEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class BoliGuruDatabase : RoomDatabase() {
@@ -88,13 +151,43 @@ abstract class BoliGuruDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: BoliGuruDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `downloaded_textbooks` (
+                        `bookId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `subject` TEXT NOT NULL,
+                        `classLevel` INTEGER NOT NULL,
+                        `boardCode` TEXT NOT NULL,
+                        `boardName` TEXT NOT NULL,
+                        `languageCode` TEXT NOT NULL,
+                        `publisher` TEXT NOT NULL,
+                        `sourceUrl` TEXT NOT NULL,
+                        `officialPortalUrl` TEXT NOT NULL,
+                        `localPdfPath` TEXT,
+                        `pageCount` INTEGER NOT NULL,
+                        `chaptersJson` TEXT NOT NULL,
+                        `isDownloaded` INTEGER NOT NULL,
+                        `downloadedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`bookId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BoliGuruDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     BoliGuruDatabase::class.java,
                     "boli_guru_offline_cache.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
