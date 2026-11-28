@@ -2,7 +2,20 @@
 
 **Tagline:** *Your Personal Teacher. Just Speak and Learn.*
 
-Boli-Guru is an Android learning companion (Kotlin + Jetpack Compose + Material 3) built for children aged 6–11 across India, powered by **Firebase AI Logic**, **Firebase Firestore**, **Jetpack Credential Manager (Google Sign-In)**, and an **offline Room curriculum cache**.
+Boli-Guru is an Android learning companion (Kotlin + Jetpack Compose + Material 3) built for children aged 6–11 across India, paired with a zero-key Docker web preview on port `3000`. The Android app is powered by **Firebase AI Logic**, **Firebase Firestore**, **Jetpack Credential Manager (Google Sign-In)**, and an **offline Room curriculum cache**.
+
+## Quick Start with Docker (One Command, No API Keys Required)
+```bash
+docker compose up
+```
+Open **http://localhost:3000** in your browser.
+- Starts cleanly **without a `.env` file** and **without any secret keys**.
+- Shows the full Boli-Guru interactive interface (Talk Live, Textbook Photo & Voice-Over, Audio-Visual 4-Option Quiz, and Parent Mode with Edit Data across all 36 Indian School Boards).
+- If `GEMINI_API_KEY` is not configured, the app displays a clear **"API key not set"** notice and runs in interactive preview mode. Copy `.env.example` to `.env` to optionally enable live cloud Gemini responses in the web preview.
+
+Optional Docker profiles:
+- Android APK build & unit tests: `docker compose --profile build run --rm android-build`
+- Firestore Emulator & rules tests: `docker compose --profile test run --rm firestore-rules-test`
 
 ## Key Features
 1. **22 Scheduled Indian Languages + English (23 total)** in native script with capability status badges (UI, STT, TTS, AI), voice-triggered language switching, and native limitation notices.

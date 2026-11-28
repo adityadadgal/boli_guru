@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boli-Guru — Voice-First Multilingual Tutor (Classes 1–5)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">बो</div>
+        <div>
+          <h1>Boli-Guru</h1>
+          <p>Your Personal Teacher. Just Speak and Learn. (Classes 1–5)</p>
+        </div>
+      </div>
+      <div class="profile-pill">
+        <span id="pill-student" class="chip chip-marigold">Aarav • Class 3</span>
+        <span id="pill-board" class="chip chip-peacock">Maharashtra State Board</span>
+        <span id="pill-lang" class="chip chip-banyan">मराठी</span>
+      </div>
+    </header>
+
+    <div id="key-banner" class="key-banner missing">
+      <span id="key-banner-text">Checking AI configuration...</span>
+      <span class="chip chip-peacock">Android APK + Docker Web Companion</span>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Boli-Guru Sections">
+      <button class="tab-btn active" data-tab="home">Home</button>
+      <button class="tab-btn" data-tab="live">Talk Live with Boli-Guru</button>
+      <button class="tab-btn" data-tab="textbook">Textbook Photo &amp; Voice-Over</button>
+      <button class="tab-btn" data-tab="quiz">Audio-Visual Quiz</button>
+      <button class="tab-btn" data-tab="parent">Parent Mode</button>
+    </nav>
+
+    <!-- HOME TAB -->
+    <section id="tab-home" class="panel active">
+      <div class="hero-card">
+        <h2 id="hero-greeting">Namaste Aarav! Ready to learn today?</h2>
+        <p>
+          Boli-Guru adapts every voice conversation, textbook photo explanation, and audio-visual quiz
+          strictly to your child's <strong>Class (1–5)</strong>, <strong>School Board (all 36 Indian Boards)</strong>,
+          and <strong>Mother Tongue</strong>.
+        </p>
+      </div>
+
+      <div class="grid-cards">
+        <button class="feature-card" data-jump="live">
+          <div class="feature-icon" style="background: var(--marigold-soft); color: var(--marigold);">🎙️</div>
+          <h3>Talk Live with Boli-Guru</h3>
+          <p>Speak or type what you learned today. Boli-Guru explains like a gentle primary teacher and reads aloud.</p>
+        </button>
+
+        <button class="feature-card" data-jump="textbook">
+          <div class="feature-icon" style="background: var(--peacock-soft); color: var(--peacock);">📖</div>
+          <h3>Textbook Photo &amp; Voice-Over</h3>
+          <p>Upload a poem or chapter photo from your school book for a Class &amp; Board voice-over and safe study resources.</p>
+        </button>
+
+        <button class="feature-card" data-jump="quiz">
+          <div class="feature-icon" style="background: var(--banyan-soft); color: var(--banyan);">🌟</div>
+          <h3>Play Audio-Visual Quiz</h3>
+          <p>1 question + 4 options (A/B/C/D) read aloud automatically so Classes 1–5 children can learn independently.</p>
+        </button>
+
+        <button class="feature-card" data-jump="parent">
+          <div class="feature-icon" style="background: var(--turmeric-soft); color: #854d0e;">🔒</div>
+          <h3>Parent Mode</h3>
+          <p>PIN-protected weekly summary, Edit Data (update Class, Board, Name &amp; Language anytime), and privacy controls.</p>
+        </button>
+      </div>
+    </section>
+
+    <!-- TALK LIVE TAB -->
+    <section id="tab-live" class="panel">
+      <div class="card">
+        <h2>Talk Live with Boli-Guru</h2>
+        <p style="color: var(--muted); margin-top: 0;">
+          Synced to <strong id="live-context-label">Class 3 • Maharashtra State Board</strong>. Speak using your microphone or type below.
+        </p>
+        <div id="chat-box" class="chat-box"></div>
+        <div class="form-row">
+          <div>
+            <label for="live-input">What did you learn in school today?</label>
+            <input id="live-input" type="text" placeholder="e.g., Today we learned a poem about rain / आज आम्ही पावसाची कविता शिकलो" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-live-send" class="btn btn-primary">Ask Boli-Guru</button>
+          <button id="btn-live-mic" class="btn btn-peacock">🎙️ Speak (Voice)</button>
+          <button id="btn-live-replay" class="btn btn-outline">🔊 Read Last Reply Aloud</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TEXTBOOK PHOTO TAB -->
+    <section id="tab-textbook" class="panel">
+      <div class="card">
+        <h2>Textbook Photo &amp; Voice-Over</h2>
+        <p style="color: var(--muted); margin-top: 0;">
+          Upload a textbook page (poem, story, or lesson) to get a simple Class &amp; Board synced voice-over explanation.
+        </p>
+        <div class="form-row">
+          <div>
+            <label for="textbook-file">Upload Textbook Photo</label>
+            <input id="textbook-file" type="file" accept="image/*" />
+            <img id="textbook-preview" class="photo-preview" alt="Uploaded textbook page preview" />
+          </div>
+          <div>
+            <label for="textbook-topic">Lesson / Poem Name (Optional)</label>
+            <input id="textbook-topic" type="text" placeholder="e.g., Balbharati Rain Poem / Water Cycle" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-textbook-analyze" class="btn btn-primary">Explain with Voice-Over</button>
+          <button id="btn-textbook-speak" class="btn btn-outline">🔊 Listen to Voice-Over</button>
+        </div>
+        <div id="textbook-result" class="status-box" style="display: none;"></div>
+      </div>
+    </section>
+
+    <!-- AUDIO-VISUAL QUIZ TAB -->
+    <section id="tab-quiz" class="panel">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <h2 style="margin: 0;">Audio-Visual Quiz (1 Question + 4 Options)</h2>
+          <span id="quiz-stars" class="chip chip-marigold">⭐ Stars: 0</span>
+        </div>
+        <p style="color: var(--muted);">
+          Every question and all four options (A, B, C, D) are read aloud automatically for Classes 1–5 learners.
+        </p>
+        <div class="form-row">
+          <div>
+            <label for="quiz-topic">Lesson / Story / Poem Topic</label>
+            <input id="quiz-topic" type="text" value="Plants &amp; Nature" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-quiz-start" class="btn btn-primary">Start Audio-Visual Quiz</button>
+          <button id="btn-quiz-read" class="btn btn-peacock">🔊 Read Question &amp; Options Aloud</button>
+        </div>
+
+        <div id="quiz-stage" style="margin-top: 18px; display: none;">
+          <p id="quiz-progress" style="font-weight: 700; color: var(--peacock); margin-bottom: 6px;"></p>
+          <h3 id="quiz-question" style="margin-top: 0;"></h3>
+          <div id="quiz-options"></div>
+          <div id="quiz-feedback" class="status-box" style="display: none;"></div>
+          <div class="btn-row">
+            <button id="btn-quiz-next" class="btn btn-peacock" style="display: none;">Next Question →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PARENT MODE TAB -->
+    <section id="tab-parent" class="panel">
+      <div id="parent-locked" class="card">
+        <h2>Parent Mode — Enter 4-Digit PIN</h2>
+        <p style="color: var(--muted);">
+          Parent Mode protects weekly reports, student Class &amp; Board updates, and child privacy settings.
+          Demo PIN: <strong>1234</strong>
+        </p>
+        <div class="form-row" style="max-width: 320px;">
+          <div>
+            <label for="parent-pin-input">4-Digit Parent PIN</label>
+            <input id="parent-pin-input" type="password" maxlength="4" placeholder="1234" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-parent-unlock" class="btn btn-peacock">Unlock Parent Mode</button>
+        </div>
+        <p id="parent-pin-error" style="color: var(--coral); font-weight: 700;"></p>
+      </div>
+
+      <div id="parent-unlocked" style="display: none;">
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <h2 style="margin: 0; color: var(--peacock);">Weekly Parent Report</h2>
+            <button id="btn-parent-lock" class="btn btn-outline">Lock Parent Mode</button>
+          </div>
+          <p id="parent-summary-text" style="line-height: 1.55; margin-top: 10px;"></p>
+          <button id="btn-parent-speak-report" class="btn btn-primary">🔊 Listen to Weekly Report</button>
+        </div>
+
+        <div class="card">
+          <h3>Child Privacy &amp; Account</h3>
+          <p id="parent-student-line" style="color: var(--banyan); font-weight: 700;"></p>
+          <p style="color: var(--muted); font-size: 0.9rem;">
+            All learning sessions stay private. Update your child's Class, School Board, Name, or Language anytime when they move to a new grade or board.
+          </p>
+          <div id="parent-edit-toast" class="status-box" style="display: none; margin-bottom: 12px;"></div>
+          <div class="btn-row">
+            <button id="btn-open-edit-data" class="btn btn-peacock" style="flex: 1;">
+              ✏️ Edit Data (Class, Board &amp; Name)
+            </button>
+          </div>
+          <div class="btn-row">
+            <button id="btn-delete-data" class="btn btn-danger" style="flex: 1;">🗑️ Reset Local Demo Data</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Boli-Guru • Native Android App (Kotlin + Jetpack Compose + Firebase) &amp; Dockerized Web Preview
+    </footer>
+  </div>
+
+  <!-- EDIT DATA MODAL -->
+  <div id="edit-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-card">
+      <h2 id="edit-modal-title" style="margin-top: 0;">✏️ Edit Student Data</h2>
+      <p style="color: var(--muted); font-size: 0.9rem; margin-top: 0;">
+        Update Class (1–5), School Board (all 36 Indian Boards), Name, or Learning Language. Changes sync immediately everywhere.
+      </p>
+      <div style="margin-bottom: 12px;">
+        <label for="edit-name">Student Name</label>
+        <input id="edit-name" type="text" maxlength="50" />
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label>Select Class (Std 1 – 5)</label>
+        <div id="edit-class-pills" class="class-pills"></div>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label for="edit-board">School Education Board (All 36 Indian Boards)</label>
+        <select id="edit-board"></select>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label for="edit-language">Learning Language</label>
+        <select id="edit-language"></select>
+      </div>
+      <div class="btn-row" style="justify-content: flex-end;">
+        <button id="btn-edit-cancel" class="btn btn-outline">Cancel</button>
+        <button id="btn-edit-save" class="btn btn-peacock">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

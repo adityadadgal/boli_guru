@@ -1,0 +1,145 @@
+# Boli-Guru — One-Command Docker Setup
+#
+# Quick Start (starts Boli-Guru immediately on http://localhost:3000 — NO .env or API keys required):
+#   docker compose up
+#
+# Optional Profiles:
+#   Firebase Firestore Emulator (port 8085 + UI on 4000):
+#     docker compose --profile firebase up firebase-emulator
+#
+#   Firestore Security Rules Unit Tests:
+#     docker compose --profile test run --rm firestore-rules-test
+#
+#   Android Debug APK Build & Unit Tests (Android SDK 36 + Gradle 9.3.1):
+#     docker compose --profile build run --rm android-build
+
+services:
+  app:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: boliguru-app
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - boliguru-net
+
+  firebase-emulator:
+    image: node:22-bookworm
+    container_name: boliguru-firebase-emulator
+    profiles: ["firebase", "test"]
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - firebase-cache:/root/.cache/firebase
+    ports:
+      - "8085:8085"
+      - "4000:4000"
+    environment:
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-demo-boliguru}
+    command: >
+      sh -c '
+        if ! command -v java >/dev/null 2>&1; then
+          apt-get update && apt-get install -y --no-install-recommends default-jre-headless curl && rm -rf /var/lib/apt/lists/*;
+        fi &&
+        if ! command -v firebase >/dev/null 2>&1; then
+          npm install -g firebase-tools;
+        fi &&
+        node -e "
+          const fs = require(\"fs\");
+          const cfg = JSON.parse(fs.readFileSync(\"/workspace/firebase.json\", \"utf8\"));
+          if (Array.isArray(cfg.firestore)) {
+            cfg.firestore = cfg.firestore.map(f => ({ ...f, rules: \"/workspace/\" + f.rules }));
+          }
+          cfg.emulators = {
+            ...(cfg.emulators || {}),
+            firestore: { host: \"0.0.0.0\", port: 8085 },
+            ui: { enabled: true, host: \"0.0.0.0\", port: 4000 }
+          };
+          fs.writeFileSync(\"/tmp/firebase.docker.json\", JSON.stringify(cfg, null, 2));
+        " &&
+        firebase emulators:start --config /tmp/firebase.docker.json --only firestore --project "$$FIREBASE_PROJECT_ID"
+      '
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8085/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    networks:
+      - boliguru-net
+
+  firestore-rules-test:
+    image: node:22-bookworm
+    container_name: boliguru-firestore-rules-test
+    profiles: ["test"]
+    working_dir: /workspace
+    depends_on:
+      firebase-emulator:
+        condition: service_healthy
+    volumes:
+      - .:/workspace
+      - npm-cache:/root/.npm
+    environment:
+      - FIRESTORE_EMULATOR_HOST=firebase-emulator:8085
+      - GCP_PROJECT=${FIREBASE_PROJECT_ID:-demo-boliguru}
+    command: >
+      sh -c "
+        if [ ! -d /tmp/rules-test/node_modules/@firebase/rules-unit-testing ]; then
+          mkdir -p /tmp/rules-test && npm --prefix /tmp/rules-test install --no-save @firebase/rules-unit-testing;
+        fi &&
+        NODE_PATH=/tmp/rules-test/node_modules node --test firestore.test.js
+      "
+    networks:
+      - boliguru-net
+
+  android-build:
+    image: ghcr.io/cirruslabs/android-sdk:36
+    container_name: boliguru-android-build
+    profiles: ["build"]
+    working_dir: /workspace
+    environment:
+      - GRADLE_USER_HOME=/root/.gradle
+      - GRADLE_VERSION=9.3.1
+      - GRADLE_OPTS=-Xmx4g -Dorg.gradle.daemon=false
+      - KEYSTORE_PATH=${KEYSTORE_PATH:-/workspace/my-upload-key.jks}
+      - STORE_PASSWORD=${STORE_PASSWORD:-}
+      - KEY_PASSWORD=${KEY_PASSWORD:-}
+    volumes:
+      - .:/workspace
+      - gradle-cache:/root/.gradle
+    command: >
+      sh -c "
+        if [ ! -f /workspace/debug.keystore ] && [ -f /workspace/debug.keystore.base64 ]; then
+          base64 -d /workspace/debug.keystore.base64 > /workspace/debug.keystore;
+        fi &&
+        if ! command -v gradle >/dev/null 2>&1 || ! gradle --version | grep -q \"Gradle $${GRADLE_VERSION}\"; then
+          curl -fsSL \"https://services.gradle.org/distributions/gradle-$${GRADLE_VERSION}-bin.zip\" -o /tmp/gradle.zip &&
+          unzip -qo /tmp/gradle.zip -d /opt &&
+          ln -sf \"/opt/gradle-$${GRADLE_VERSION}/bin/gradle\" /usr/local/bin/gradle &&
+          rm -f /tmp/gradle.zip;
+        fi &&
+        gradle :app:assembleDebug :app:testDebugUnitTest
+      "
+    networks:
+      - boliguru-net
+
+volumes:
+  gradle-cache:
+  firebase-cache:
+  npm-cache:
+
+networks:
+  boliguru-net:
+    driver: bridge
