@@ -25,6 +25,15 @@ const MIME_TYPES = {
   ".jpg": "image/jpeg",
   ".webp": "image/webp",
   ".ico": "image/x-icon",
+  ".ttf": "font/ttf",
+};
+
+const ANDROID_ASSET_FALLBACKS = {
+  "/assets/teacher_avatar.jpg": path.resolve(__dirname, "../app/src/main/res/drawable/img_boli_guru_teacher_1795849854286.jpg"),
+  "/assets/app_icon.jpg": path.resolve(__dirname, "../app/src/main/res/drawable/ic_boliguru_icon_1795849853964.jpg"),
+  "/assets/story_banner.jpg": path.resolve(__dirname, "../app/src/main/res/drawable/img_story_banner_1795849855003.jpg"),
+  "/fonts/baloo_2.ttf": path.resolve(__dirname, "../app/src/main/res/font/baloo_2.ttf"),
+  "/fonts/nunito.ttf": path.resolve(__dirname, "../app/src/main/res/font/nunito.ttf"),
 };
 
 const ALL_INDIAN_BOARDS = [
@@ -67,18 +76,18 @@ const ALL_INDIAN_BOARDS = [
 ];
 
 const LANGUAGES = [
-  { code: "mr", nativeName: "मराठी", englishName: "Marathi", bcp47: "mr-IN" },
-  { code: "hi", nativeName: "हिन्दी", englishName: "Hindi", bcp47: "hi-IN" },
-  { code: "en", nativeName: "English", englishName: "English (India)", bcp47: "en-IN" },
-  { code: "gu", nativeName: "ગુજરાતી", englishName: "Gujarati", bcp47: "gu-IN" },
-  { code: "ta", nativeName: "தமிழ்", englishName: "Tamil", bcp47: "ta-IN" },
-  { code: "te", nativeName: "తెలుగు", englishName: "Telugu", bcp47: "te-IN" },
-  { code: "kn", nativeName: "ಕನ್ನಡ", englishName: "Kannada", bcp47: "kn-IN" },
-  { code: "ml", nativeName: "മലയാളം", englishName: "Malayalam", bcp47: "ml-IN" },
-  { code: "bn", nativeName: "বাংলা", englishName: "Bengali", bcp47: "bn-IN" },
-  { code: "pa", nativeName: "ਪੰਜਾਬੀ", englishName: "Punjabi", bcp47: "pa-IN" },
-  { code: "or", nativeName: "ଓଡ଼ିଆ", englishName: "Odia", bcp47: "or-IN" },
-  { code: "ur", nativeName: "اردو", englishName: "Urdu", bcp47: "ur-IN" },
+  { code: "mr", nativeName: "मराठी", englishName: "Marathi", bcp47: "mr-IN", greeting: "नमस्ते बाळा!", whatLearnedPrompt: "आज शाळेत काय शिकलास? मला सांग!" },
+  { code: "hi", nativeName: "हिन्दी", englishName: "Hindi", bcp47: "hi-IN", greeting: "नमस्ते बेटा!", whatLearnedPrompt: "आज स्कूल में क्या सीखा? मुझे बताओ!" },
+  { code: "en", nativeName: "English", englishName: "English (India)", bcp47: "en-IN", greeting: "Hello champion!", whatLearnedPrompt: "What did you learn in school today?" },
+  { code: "gu", nativeName: "ગુજરાતી", englishName: "Gujarati", bcp47: "gu-IN", greeting: "નમસ્તે દીકરા!", whatLearnedPrompt: "આજે શાળામાં શું શીખ્યા? મને કહો!" },
+  { code: "ta", nativeName: "தமிழ்", englishName: "Tamil", bcp47: "ta-IN", greeting: "வணக்கம் செல்லம்!", whatLearnedPrompt: "இன்று பள்ளியில் என்ன கற்றுக்கொண்டாய்?" },
+  { code: "te", nativeName: "తెలుగు", englishName: "Telugu", bcp47: "te-IN", greeting: "నమస్తే చిన్నారి!", whatLearnedPrompt: "ఈరోజు స్కూల్లో ఏం నేర్చుకున్నావు?" },
+  { code: "kn", nativeName: "ಕನ್ನಡ", englishName: "Kannada", bcp47: "kn-IN", greeting: "ನಮಸ್ಕಾರ ಮಗು!", whatLearnedPrompt: "ಇಂದು ಶಾಲೆಯಲ್ಲಿ ಏನು ಕಲಿತೆ? ಹೇಳು!" },
+  { code: "ml", nativeName: "മലയാളം", englishName: "Malayalam", bcp47: "ml-IN", greeting: "നമസ്കാരം മോനേ!", whatLearnedPrompt: "ഇന്ന് സ്കൂളിൽ എന്ത് പഠിച്ചു?" },
+  { code: "bn", nativeName: "বাংলা", englishName: "Bengali", bcp47: "bn-IN", greeting: "নমস্কার সোনা!", whatLearnedPrompt: "আজ স্কুলে কী শিখলে? বলো!" },
+  { code: "pa", nativeName: "ਪੰਜਾਬੀ", englishName: "Punjabi", bcp47: "pa-IN", greeting: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ!", whatLearnedPrompt: "ਅੱਜ ਸਕੂਲ ਵਿੱਚ ਕੀ ਸਿੱਖਿਆ?" },
+  { code: "or", nativeName: "ଓଡ଼ିଆ", englishName: "Odia", bcp47: "or-IN", greeting: "ନମସ୍କାର ପିଲା!", whatLearnedPrompt: "ଆଜି ସ୍କୁଲରେ କଣ ଶିଖିଲ?" },
+  { code: "ur", nativeName: "اردو", englishName: "Urdu", bcp47: "ur-IN", greeting: "آداب بیٹا!", whatLearnedPrompt: "آج اسکول میں کیا سیکھا؟" },
 ];
 
 function sendJson(res, statusCode, payload) {
@@ -254,19 +263,26 @@ function serveStatic(reqPath, res) {
     res.end("Forbidden");
     return;
   }
-  fs.readFile(resolved, (err, content) => {
-    if (err) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not Found");
-      return;
-    }
-    const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, {
-      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-      "Cache-Control": "no-cache",
+  const sendFile = (filePath) => {
+    fs.readFile(filePath, (err, content) => {
+      if (err) {
+        const fallback = ANDROID_ASSET_FALLBACKS[cleanPath];
+        if (fallback && filePath !== fallback) {
+          return sendFile(fallback);
+        }
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Not Found");
+        return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+        "Cache-Control": "no-cache",
+      });
+      res.end(content);
     });
-    res.end(content);
-  });
+  };
+  sendFile(resolved);
 }
 
 const server = http.createServer(async (req, res) => {

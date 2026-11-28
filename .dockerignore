@@ -1,0 +1,13 @@
+.git
+.gradle
+.kotlin
+.build-outputs
+build
+app/build
+node_modules
+.env
+debug.keystore
+*.apk
+*.aab
+*.iml
+.idea
