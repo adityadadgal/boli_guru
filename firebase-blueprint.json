@@ -1,0 +1,296 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Primary student profile, language preferences, guardian consent, and parent PIN hash scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning account."
+        },
+        "childName": {
+          "type": "string",
+          "description": "Child's first name or nickname (1-50 chars)."
+        },
+        "classLevel": {
+          "type": "integer",
+          "description": "School class level from 1 to 5."
+        },
+        "preferredLanguageCode": {
+          "type": "string",
+          "description": "ISO/BCP-47 language code for the child's learning sessions."
+        },
+        "parentLanguageCode": {
+          "type": "string",
+          "description": "Preferred language code for Parent Mode reports."
+        },
+        "parentPinHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the 4-digit Parent Mode PIN."
+        },
+        "guardianConsentGiven": {
+          "type": "boolean",
+          "description": "Explicit guardian consent for child educational data storage."
+        },
+        "totalSessions": {
+          "type": "integer",
+          "description": "Total completed learning sessions."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total encouragement stars earned by the child."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "childName",
+        "classLevel",
+        "preferredLanguageCode",
+        "parentLanguageCode",
+        "parentPinHash",
+        "guardianConsentGiven",
+        "totalSessions",
+        "totalStars",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningSession": {
+      "title": "LearningSession",
+      "description": "Summary of a voice revision, textbook photo, homework, story, or live conversation learning session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["WHAT_I_LEARNED", "LIVE_VOICE", "TEXTBOOK", "HOMEWORK", "STORY", "QUIZ"],
+          "description": "Learning workflow mode."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Detected or selected school subject."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Chapter or topic covered."
+        },
+        "languageCode": {
+          "type": "string",
+          "description": "Language code used in this session."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short teacher summary of the session."
+        },
+        "scorePercent": {
+          "type": "integer",
+          "description": "Understanding score 0-100."
+        },
+        "conceptsUnderstood": {
+          "type": "array",
+          "description": "List of concepts understood (max 20)."
+        },
+        "conceptsToRevise": {
+          "type": "array",
+          "description": "List of weak topics needing revision (max 20)."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Number of turns exchanged in this session."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when session started."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when session was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "mode",
+        "subject",
+        "topic",
+        "languageCode",
+        "summary",
+        "scorePercent",
+        "conceptsUnderstood",
+        "conceptsToRevise",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed oral quiz result with conceptual evaluation metrics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Quiz subject."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Quiz topic."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["EASY", "MEDIUM", "CHALLENGING"],
+          "description": "Difficulty tier."
+        },
+        "languageCode": {
+          "type": "string",
+          "description": "Language code of the quiz."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of questions asked."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Questions answered fully correctly."
+        },
+        "partialCount": {
+          "type": "integer",
+          "description": "Questions answered partially correctly."
+        },
+        "incorrectCount": {
+          "type": "integer",
+          "description": "Questions needing further revision."
+        },
+        "scorePercent": {
+          "type": "integer",
+          "description": "Overall score percentage 0-100."
+        },
+        "conceptsUnderstood": {
+          "type": "array",
+          "description": "Concepts demonstrated well (max 20)."
+        },
+        "conceptsToRevise": {
+          "type": "array",
+          "description": "Concepts needing practice (max 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when quiz was completed."
+        }
+      },
+      "required": [
+        "userId",
+        "subject",
+        "topic",
+        "difficulty",
+        "languageCode",
+        "totalQuestions",
+        "correctCount",
+        "partialCount",
+        "incorrectCount",
+        "scorePercent",
+        "conceptsUnderstood",
+        "conceptsToRevise",
+        "createdAt"
+      ]
+    },
+    "SavedLesson": {
+      "title": "SavedLesson",
+      "description": "Saved textbook explanation or educational story synced across devices and cached offline.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Lesson or story title."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject category."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Topic name."
+        },
+        "classLevel": {
+          "type": "integer",
+          "description": "Class level 1-5."
+        },
+        "languageCode": {
+          "type": "string",
+          "description": "Language code of the saved lesson."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Simple child-friendly explanation."
+        },
+        "storyText": {
+          "type": "string",
+          "description": "Optional educational story text."
+        },
+        "exampleText": {
+          "type": "string",
+          "description": "Everyday Indian life example."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when saved."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "subject",
+        "topic",
+        "classLevel",
+        "languageCode",
+        "explanation",
+        "storyText",
+        "exampleText",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Private student profile and guardian consent record isolated to the signed-in user."
+    },
+    "/users/{userId}/learning_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LearningSession" },
+      "description": "Private learning session summaries for progress tracking and weekly parent reports."
+    },
+    "/users/{userId}/quiz_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Private oral quiz results for mastery tracking."
+    },
+    "/users/{userId}/saved_lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/SavedLesson" },
+      "description": "Private saved lessons and stories synced with local Room offline cache."
+    }
+  }
+}

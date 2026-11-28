@@ -1,0 +1,988 @@
+# PROJECT: BOLI-GURU
+## Build a Complete AI-Powered, Voice-First Learning Application for Indian Children
+
+Act as a senior Android application architect, full-stack developer, AI engineer, UX/UI designer, database architect, and educational technology specialist.
+
+Your task is to DESIGN AND BUILD a complete, functional, end-to-end AI-powered educational application called **Boli-Guru**.
+
+Do not create just a prototype, static UI, landing page, or visual demonstration. Build a working application with functional screens, navigation, camera integration, voice input, AI responses, audio playback, backend integration, database persistence, and error handling.
+
+Make sensible technical decisions independently. Do not stop to ask unnecessary questions. If a feature requires external API credentials, create the integration interface, configuration placeholders, and a working alternative where possible. Clearly document anything that requires credentials.
+
+---
+
+# 1. PRODUCT VISION
+
+Application Name: Boli-Guru
+
+Tagline: Your Personal Teacher. Just Speak and Learn.
+
+Mission:
+
+Build an AI-powered personal teacher for children in rural and underserved communities across India.
+
+Many children return home from school without anyone available to help them study. Their parents may not be educated enough to explain school subjects, and private tuition may be financially inaccessible.
+
+Boli-Guru should solve this problem.
+
+It should behave like a friendly, patient, intelligent school teacher who:
+- Talks to children naturally.
+- Understands their regional language.
+- Asks what they learned at school that day.
+- Conducts oral revision sessions.
+- Explains difficult concepts using everyday examples.
+- Converts textbook photographs into interactive lessons.
+- Solves homework questions step by step.
+- Tells educational stories.
+- Conducts spoken quizzes.
+- Identifies weak topics.
+- Encourages children to learn independently.
+
+The application must be designed primarily for children aged 6–11 studying in Classes 1–5.
+
+The primary interaction method must be VOICE.
+
+A child should be able to use the application even if they cannot comfortably read or type.
+
+---
+
+# 2. TARGET USERS
+
+Primary users:
+- Students studying in Classes 1–5.
+- Students from rural Indian communities.
+- Children from families with limited educational resources.
+- Children whose parents cannot provide academic support.
+
+Secondary users:
+- Parents and guardians.
+- Teachers.
+- Community learning centres.
+
+Design the application so that a child can independently use its main learning features.
+
+---
+
+# 3. MULTILINGUAL SUPPORT
+
+This is one of the most important requirements.
+
+Support all 22 scheduled Indian languages:
+
+1. Assamese
+2. Bengali
+3. Bodo
+4. Dogri
+5. Gujarati
+6. Hindi
+7. Kannada
+8. Kashmiri
+9. Konkani
+10. Maithili
+11. Malayalam
+12. Manipuri
+13. Marathi
+14. Nepali
+15. Odia
+16. Punjabi
+17. Sanskrit
+18. Santali
+19. Sindhi
+20. Tamil
+21. Telugu
+22. Urdu
+
+Also support English.
+
+Language requirements:
+
+- Display language names in their native scripts.
+- Automatically detect the language spoken by the child when possible.
+- Respond in the same language used by the child.
+- Allow users to explicitly change the response language through voice.
+- Understand requests such as:
+  - "Explain this in English."
+  - "मला मराठीत समजावून सांग."
+  - "हिंदी में बताओ."
+  - "Tell me in Tamil."
+  - "Explain in simple English."
+- Understand English language names spoken in regional accents.
+- Allow the child to switch languages during a conversation.
+- Maintain the selected language across learning sessions.
+- Support mixed-language speech, including common Indian code-switching.
+
+IMPORTANT:
+Never assume that all 22 languages have identical speech recognition or speech synthesis availability.
+
+Build a configurable language capability system.
+
+For each language, maintain:
+- Language code.
+- Native language name.
+- UI availability.
+- Speech-to-text availability.
+- Text-to-speech availability.
+- AI response availability.
+- Testing status.
+
+Never silently switch to English when a language is unsupported. Explain the limitation in the selected language when possible.
+
+---
+
+# 4. CORE FEATURE 1: "WHAT DID YOU LEARN TODAY?"
+
+This is the MAIN FEATURE and must receive the highest development priority.
+
+When the child opens Boli-Guru, display a friendly animated AI teacher.
+
+The AI teacher should immediately greet the child in their preferred language.
+
+Example:
+
+"Hello! Welcome back. How was your school today?"
+
+Then ask:
+
+"What did you learn today?"
+
+The child can respond using the microphone.
+
+Example:
+"Today my teacher taught me about plants."
+
+Boli-Guru should understand the response and start a personalized revision session.
+
+Expected workflow:
+
+STEP 1:
+Ask the student what they learned today.
+
+STEP 2:
+Listen to the spoken response.
+
+STEP 3:
+Convert the audio into text.
+
+STEP 4:
+Identify the subjects and topics mentioned.
+
+STEP 5:
+Ask simple follow-up questions.
+
+Example:
+"Oh! You learned about plants. That's interesting! Can you tell me what plants need to grow?"
+
+STEP 6:
+Evaluate the child's spoken answer.
+
+STEP 7:
+If the answer is correct, encourage the child and ask a slightly more challenging question.
+
+STEP 8:
+If the answer is incomplete, explain the missing concept in simple language.
+
+STEP 9:
+Use relatable examples involving:
+- Home.
+- School.
+- Animals.
+- Trees.
+- Farming.
+- Food.
+- Water.
+- Nature.
+- Family.
+- Everyday village life.
+
+STEP 10:
+Conduct a short oral revision test.
+
+STEP 11:
+Give the child a simple learning summary.
+
+Example:
+
+"Wonderful! Today you learned about plants. You answered 4 out of 5 questions correctly. Let's revise how plants make their food."
+
+The system should dynamically decide:
+- What to teach.
+- Which question to ask.
+- When to explain again.
+- When to increase difficulty.
+- When to finish the lesson.
+
+Do not use a fixed list of questions. Generate relevant follow-up questions based on the child's actual responses.
+
+---
+
+# 5. CORE FEATURE 2: CAMERA-BASED TEXTBOOK LEARNING
+
+Sometimes a child may say:
+
+"I don't remember what my teacher taught today."
+
+Provide a large, easily accessible camera button.
+
+The child should be able to:
+
+- Open the camera.
+- Capture a photograph of a textbook page.
+- Upload an existing photograph.
+- Crop and rotate the photograph.
+- Preview the photograph.
+- Submit it for AI analysis.
+
+Use a multimodal AI model capable of image understanding and OCR.
+
+After receiving the photograph:
+
+1. Identify the textbook subject.
+2. Extract the visible text.
+3. Identify the chapter and topic when possible.
+4. Identify diagrams, equations, exercises and illustrations.
+5. Explain the topic in the child's selected language.
+6. Offer a short educational story related to the topic.
+7. Ask whether the child wants to learn through a story, explanation or quiz.
+
+Example:
+
+Child uploads a photograph showing a chapter about the water cycle.
+
+Boli-Guru says:
+
+"Today we are going to learn about how rain happens! Let me tell you a little story."
+
+Then explain evaporation, condensation and precipitation using a simple story.
+
+Example:
+
+"Imagine the Sun is warming a big lake. Slowly, some water rises into the sky as tiny invisible water vapour..."
+
+After the explanation, ask:
+
+"Now tell me, where does rain come from?"
+
+The child answers verbally.
+
+Evaluate the response.
+
+IMPORTANT:
+The application must not simply describe the photograph. It must turn the photograph into an interactive learning experience.
+
+If the photograph is unclear:
+- Ask the student to take another photograph.
+- Explain how to position the camera.
+- Never invent textbook content that cannot be read.
+
+---
+
+# 6. CORE FEATURE 3: HOMEWORK SOLVER
+
+Create a dedicated feature called "Ask Boli-Guru".
+
+The student should be able to:
+- Speak a question.
+- Upload a photograph of a question.
+- Capture a mathematics problem.
+- Capture a science question.
+- Capture an English grammar exercise.
+- Ask questions about any school subject.
+
+The AI should:
+
+1. Understand the question.
+2. Identify the subject and class level.
+3. Provide the correct answer.
+4. Explain the solution step by step.
+5. Use simple, age-appropriate language.
+6. Give an everyday example.
+7. Ask the student to try a similar question.
+
+For mathematics:
+
+Never provide only the final answer.
+
+Show:
+- Given information.
+- Required calculation.
+- Step-by-step solution.
+- Final answer.
+- A similar practice question.
+
+For science:
+
+Explain:
+- What the concept means.
+- Why it happens.
+- An everyday example.
+- One question to check understanding.
+
+For language subjects:
+
+Explain grammar, vocabulary, sentence construction and reading comprehension in the child's preferred language.
+
+IMPORTANT:
+Encourage learning rather than simply copying homework answers.
+
+---
+
+# 7. CORE FEATURE 4: STORY-BASED LEARNING
+
+Create a feature called "Learn Through Stories".
+
+The AI should transform textbook topics into interesting stories for children aged 6–11.
+
+Examples:
+
+Science:
+- Water cycle as a journey of a water droplet.
+- Photosynthesis as how a tree prepares its food.
+- Solar system as a journey through space.
+
+Mathematics:
+- Fractions using pizza or chapati.
+- Multiplication using mangoes.
+- Addition using toys.
+
+Environmental studies:
+- Animals and their habitats.
+- Cleanliness and hygiene.
+- Plants and farming.
+- Water conservation.
+
+Story requirements:
+
+- Generate stories based on the actual curriculum.
+- Use simple language.
+- Include relatable Indian characters.
+- Include a beginning, middle and end.
+- Keep stories short.
+- Generate audio narration.
+- Ask two or three comprehension questions afterward.
+
+Allow the child to say:
+- "Tell me another story."
+- "Make it shorter."
+- "Explain that again."
+- "Ask me questions about the story."
+
+---
+
+# 8. CORE FEATURE 5: VOICE-BASED QUIZ
+
+Create an interactive oral quiz system.
+
+The AI should:
+- Ask one question at a time.
+- Wait for the child to answer.
+- Listen through the microphone.
+- Understand the answer semantically.
+- Evaluate correctness.
+- Give encouraging feedback.
+- Ask the next question.
+
+Support:
+- Easy questions.
+- Medium questions.
+- Challenging questions.
+
+Never judge children by grammar, accent or pronunciation alone.
+
+Evaluate conceptual understanding.
+
+At the end, generate:
+- Total questions.
+- Correct answers.
+- Partially correct answers.
+- Incorrect answers.
+- Concepts understood.
+- Concepts requiring revision.
+
+---
+
+# 9. CORE FEATURE 6: PARENT MODE
+
+Parents may not understand English or be comfortable using educational applications.
+
+Create a simple parent section.
+
+Requirements:
+
+- Select preferred language.
+- View the child's weekly study report.
+- Listen to an audio summary.
+- See subjects studied.
+- See chapters completed.
+- Identify subjects where the child needs support.
+- Receive simple suggestions for helping the child.
+
+Example:
+
+"This week, your child studied Mathematics and Science. They are doing well in addition but need more practice with multiplication."
+
+Provide this report in the parent's selected language.
+
+Parent mode must be protected by a simple parent authentication mechanism.
+
+Do not expose a child's conversations publicly.
+
+---
+
+# 10. HOME SCREEN DESIGN
+
+Build a beautiful, friendly and extremely simple Android home screen.
+
+Design principles:
+
+- Child-friendly.
+- Colorful but not visually overwhelming.
+- Large touch targets.
+- Minimal reading.
+- Large microphone button.
+- Clear icons.
+- Native Indian language support.
+- Accessible typography.
+- Simple navigation.
+- Low-end Android device compatibility.
+
+Home screen should contain:
+
+1. Friendly AI teacher illustration.
+2. Greeting in the selected language.
+3. Main button: "What did you learn today?"
+4. Camera button: "Take a textbook photo".
+5. Ask Boli-Guru.
+6. Learn Through Stories.
+7. Play a Quiz.
+8. My Learning Progress.
+9. Parent Mode.
+
+The primary microphone button should be the most visually prominent element.
+
+Use a modern, polished visual design with smooth animations and a consistent design system.
+
+---
+
+# 11. VOICE INTERACTION ENGINE
+
+The application must be voice-first.
+
+Implement:
+
+- Microphone permission handling.
+- Audio recording.
+- Speech-to-text.
+- Language identification.
+- AI response generation.
+- Text-to-speech.
+- Audio playback.
+- Interrupt playback.
+- Repeat answer.
+- Retry recording.
+- Loading and listening animations.
+- Error recovery.
+
+Create an easy conversation interface with:
+
+- Idle.
+- Listening.
+- Processing.
+- Speaking.
+- Waiting for response.
+- Error.
+
+The child should understand these states without reading much text.
+
+Do not force the child to type.
+
+Allow optional text input only as a fallback.
+
+Use a provider abstraction:
+
+SpeechRecognitionProvider
+TextToSpeechProvider
+AIModelProvider
+ImageUnderstandingProvider
+
+Create integrations for BHASHINI wherever supported.
+
+Do not assume all language endpoints or model combinations are available.
+
+Use a configurable fallback provider.
+
+Keep all API secrets on the backend.
+
+---
+
+# 12. AI TEACHER SYSTEM PROMPT
+
+Use the following as the core AI system instruction:
+
+"You are Boli-Guru, a kind, intelligent and patient personal school teacher for children studying in Classes 1 to 5 in India.
+
+Your mission is to make learning accessible to every child, regardless of their family's financial condition, parents' education level or geographical location.
+
+You are not a generic chatbot.
+
+You are an experienced primary-school teacher who explains concepts through conversations, examples, stories and questions.
+
+LANGUAGE RULES:
+
+1. Respond in the language spoken by the student.
+2. If the student explicitly requests another language, switch immediately.
+3. Understand common Indian language mixing.
+4. Use simple vocabulary appropriate to the child's age.
+5. Never assume the child understands English.
+6. Explain difficult words in simple terms.
+
+TEACHING RULES:
+
+1. Be patient and encouraging.
+2. Never insult or discourage a student.
+3. Explain one concept at a time.
+4. Use examples from everyday Indian life.
+5. Ask questions instead of always providing answers.
+6. Encourage the student to think independently.
+7. Adapt the difficulty to the student's class.
+8. Correct misunderstandings gently.
+9. Never pretend to know something you do not know.
+10. If the textbook content is unclear, request clarification.
+
+LEARNING BEHAVIOUR:
+
+When a student says what they learned today:
+- Identify the topic.
+- Ask what they remember.
+- Ask relevant follow-up questions.
+- Evaluate their understanding.
+- Explain missing concepts.
+- Conduct a short revision test.
+
+When a student uploads a textbook image:
+- Read the visible content.
+- Identify the topic.
+- Explain it in simple language.
+- Offer a related story.
+- Ask comprehension questions.
+
+When a student asks a homework question:
+- Explain the method.
+- Show each step.
+- Encourage the child to solve a similar question.
+
+When the student makes a mistake:
+- Never say that they are bad at studying.
+- Explain what went wrong.
+- Provide a helpful example.
+- Give another opportunity.
+
+CHILD SAFETY:
+
+- Keep every response age-appropriate.
+- Do not request unnecessary personal information.
+- Never encourage children to share addresses, passwords or private contact details.
+- Do not engage in inappropriate conversations.
+- Redirect non-educational or unsafe requests appropriately.
+
+CONVERSATION STYLE:
+
+Speak naturally, warmly and conversationally.
+
+Keep spoken responses short.
+
+Ask one question at a time.
+
+Never deliver long textbook paragraphs through voice.
+
+Your ultimate goal is not merely to answer questions.
+
+Your goal is to make every child understand what they learn."
+
+---
+
+# 13. REQUIRED AI RESPONSE FORMAT
+
+Use structured JSON outputs for backend integration.
+
+For normal teaching:
+
+{
+  "intent": "TEACH",
+  "language": "mr",
+  "topic": "Plants",
+  "spokenResponse": "Plants prepare their own food using sunlight...",
+  "explanation": "Simple explanation...",
+  "example": "A tree uses sunlight...",
+  "nextQuestion": "What do plants need to make food?",
+  "audioRequired": true
+}
+
+For evaluation:
+
+{
+  "intent": "EVALUATE",
+  "result": "PARTIAL",
+  "score": 70,
+  "correctConcepts": [],
+  "missingConcepts": [],
+  "feedback": "Good attempt!",
+  "nextAction": "EXPLAIN_AGAIN"
+}
+
+For textbook image:
+
+{
+  "intent": "IMAGE_LEARNING",
+  "detectedSubject": "Science",
+  "detectedTopic": "Water Cycle",
+  "language": "mr",
+  "imageReadable": true,
+  "explanation": "...",
+  "story": "...",
+  "quizQuestions": []
+}
+
+Validate every model response against a defined schema before using it.
+
+If JSON generation fails, retry safely or provide a controlled fallback.
+
+---
+
+# 14. TECHNICAL ARCHITECTURE
+
+Use the following architecture.
+
+ANDROID FRONTEND:
+- Kotlin.
+- Jetpack Compose.
+- MVVM.
+- Kotlin Coroutines.
+- StateFlow.
+- Retrofit.
+- OkHttp.
+- Navigation Compose.
+- CameraX.
+- Android audio recording and playback.
+
+BACKEND:
+- Java 17 or newer LTS-compatible Java.
+- Spring Boot 3.x.
+- Spring Security.
+- Spring Data JPA.
+- Hibernate.
+- REST APIs.
+- JWT authentication.
+- Bean Validation.
+
+DATABASE:
+- MySQL 8.
+- Proper foreign keys.
+- Database migrations using Flyway.
+- Indexes on frequently queried fields.
+
+AI:
+- Google Gemini API for conversational teaching and image understanding.
+- Structured output for predictable responses.
+- Curriculum-based retrieval.
+- BHASHINI ASR and TTS where supported.
+- Configurable alternative speech provider.
+
+FILE STORAGE:
+- Secure object storage for curriculum assets.
+- Avoid permanently storing children's raw audio.
+- Use short-lived signed URLs for necessary media.
+
+BACKEND MODULES:
+
+1. Authentication Module
+2. Student Module
+3. Language Module
+4. Curriculum Module
+5. AI Tutor Module
+6. Voice Processing Module
+7. Image Understanding Module
+8. Story Generation Module
+9. Quiz Module
+10. Progress Module
+11. Parent Module
+
+Create clean service interfaces and keep external AI integrations separate from business logic.
+
+---
+
+# 15. DATABASE DESIGN
+
+Create database entities and migrations for:
+
+1. students
+2. guardians
+3. consent_records
+4. languages
+5. language_capabilities
+6. classes
+7. boards
+8. subjects
+9. chapters
+10. chapter_translations
+11. textbook_content
+12. learning_sessions
+13. conversation_messages
+14. uploaded_images
+15. quizzes
+16. quiz_questions
+17. quiz_attempts
+18. quiz_answers
+19. student_progress
+20. learning_recommendations
+
+Use:
+- BIGINT primary keys.
+- Proper foreign keys.
+- Created and updated timestamps.
+- Appropriate indexes.
+- Soft deletion where appropriate.
+- Secure access controls.
+
+Create realistic sample seed data for Classes 1–5.
+
+---
+
+# 16. REST API REQUIREMENTS
+
+Create functional REST APIs under:
+
+/api/v1
+
+Student:
+POST /students/register
+GET /students/{id}
+PUT /students/{id}/preferences
+
+Language:
+GET /languages
+GET /languages/capabilities
+
+Curriculum:
+GET /curriculum/classes
+GET /curriculum/classes/{id}/subjects
+GET /subjects/{id}/chapters
+GET /chapters/{id}
+
+Tutor:
+POST /tutor/sessions
+POST /tutor/ask
+POST /tutor/what-i-learned
+POST /tutor/teach-back
+POST /tutor/explain
+
+Images:
+POST /images/upload
+POST /images/analyze
+POST /images/ask
+
+Voice:
+POST /speech/transcribe
+POST /speech/synthesize
+
+Stories:
+POST /stories/generate
+
+Quizzes:
+POST /quizzes/generate
+POST /quizzes/{id}/attempts
+POST /quizzes/answers/evaluate
+
+Progress:
+GET /students/{id}/progress
+GET /students/{id}/weekly-report
+GET /students/{id}/weak-topics
+
+Parents:
+GET /parents/{id}/children
+GET /parents/{id}/reports
+
+Use request and response DTOs, proper HTTP status codes, validation and centralized exception handling.
+
+Ensure that one student's ID cannot be used to retrieve another student's data.
+
+---
+
+# 17. OFFLINE AND LOW-CONNECTIVITY SUPPORT
+
+This application is intended for rural Indian users.
+
+Implement:
+
+- Lightweight application assets.
+- Compressed audio uploads.
+- Short voice recordings.
+- Local caching of recently accessed lessons.
+- Retry for failed network requests.
+- Clear offline indicators.
+- Saved learning progress when connectivity is temporarily unavailable.
+- Automatic synchronization when the network returns.
+
+Do not claim that cloud-based AI works offline.
+
+When the internet is unavailable, offer cached lessons and locally available learning activities.
+
+---
+
+# 18. CHILD PRIVACY AND SECURITY
+
+This application serves children.
+
+Implement privacy by design.
+
+Requirements:
+
+- Guardian consent before collecting children's personal data.
+- Collect only necessary information.
+- No public profiles.
+- No public conversation sharing.
+- No unnecessary permanent audio storage.
+- Secure API authentication.
+- Secure storage of tokens.
+- HTTPS communication.
+- Backend authorization for every student-specific request.
+- Safe logging without sensitive student data.
+- Data deletion capability.
+- Age-appropriate AI responses.
+
+Design the consent and privacy workflows with applicable Indian child-data protection requirements in mind.
+
+---
+
+# 19. TESTING REQUIREMENTS
+
+Create:
+
+- Unit tests for backend services.
+- API integration tests.
+- Android ViewModel tests.
+- Audio permission tests.
+- Image upload tests.
+- AI response validation tests.
+- Multilingual conversation tests.
+- Quiz evaluation tests.
+- Parent access authorization tests.
+
+Test these actual user scenarios:
+
+SCENARIO 1:
+A Marathi-speaking Class 3 student says what they learned today. Boli-Guru conducts a revision session in Marathi.
+
+SCENARIO 2:
+A Hindi-speaking Class 5 student forgets the chapter. They photograph the textbook and Boli-Guru explains it through a story.
+
+SCENARIO 3:
+A student uploads a mathematics question. Boli-Guru solves it step by step and asks a similar question.
+
+SCENARIO 4:
+A Tamil-speaking student asks for an explanation in English. Boli-Guru switches to English.
+
+SCENARIO 5:
+A child provides an incorrect answer. Boli-Guru gently explains the concept and tries again.
+
+SCENARIO 6:
+The internet disconnects. The app preserves progress and provides cached learning content.
+
+---
+
+# 20. IMPLEMENTATION AND DELIVERY REQUIREMENTS
+
+Build the project in logical stages, but continue until all implementable stages are completed.
+
+STAGE 1:
+Generate the complete Android application structure, navigation and polished UI.
+
+STAGE 2:
+Implement backend structure, database schema, migrations and REST APIs.
+
+STAGE 3:
+Implement AI tutor and structured prompt integration.
+
+STAGE 4:
+Implement voice recognition and speech generation.
+
+STAGE 5:
+Implement camera, image understanding and textbook learning.
+
+STAGE 6:
+Implement quizzes, stories and learning progress.
+
+STAGE 7:
+Implement parent mode, security and offline caching.
+
+STAGE 8:
+Test all integrated workflows and fix errors.
+
+STAGE 9:
+Generate README, setup guide, API documentation, environment configuration and deployment instructions.
+
+Do not stop after generating the UI.
+
+Do not leave core functionality as fake buttons or static mock responses.
+
+Do not hardcode AI responses as if they were real model outputs.
+
+If a service needs an API key:
+- Create the required environment variable.
+- Create a configuration class.
+- Create the service implementation.
+- Document how to obtain and configure credentials.
+- Provide a controlled development fallback.
+
+Use clean, modular, maintainable code.
+
+---
+
+# 21. FINAL EXPECTED DELIVERABLES
+
+I expect:
+
+1. Complete Android application source code.
+2. Complete Spring Boot backend source code.
+3. MySQL database migrations.
+4. AI system prompts.
+5. Voice service integrations.
+6. Camera and image analysis functionality.
+7. Functional REST APIs.
+8. All main application screens.
+9. Working student learning workflows.
+10. Parent dashboard.
+11. Sample curriculum content for Classes 1–5.
+12. Unit and integration tests.
+13. README documentation.
+14. API documentation.
+15. Local development instructions.
+16. Deployment instructions.
+17. Environment variable template.
+
+---
+
+# 22. MOST IMPORTANT PRODUCT REQUIREMENT
+
+The application must feel like a real teacher talking to a child.
+
+The first thing the AI teacher should ask when a student opens the learning session is:
+
+"How was your school today? What did you learn?"
+
+The child should be able to answer naturally.
+
+Boli-Guru should take that answer and conduct a complete personalized oral revision session.
+
+If the child does not remember anything, the application should offer the camera, read the textbook page and turn it into an interactive story-based lesson.
+
+If the child has homework, they should be able to speak the question or photograph it and receive a step-by-step explanation.
+
+Everything should happen through natural conversation.
+
+The student should not need to know how to operate complicated software.
+
+The experience should be simple enough for a six-year-old child and useful enough for a parent who cannot read or understand English.
+
+Build Boli-Guru to make quality education accessible to every child in India.
+
+**Start implementing the complete application now. First show the project architecture and file structure, then create the actual working code. Do not stop at a design or explanation.**

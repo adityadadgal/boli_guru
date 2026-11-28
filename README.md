@@ -1,11 +1,38 @@
-<div align="center">
+# Boli-Guru — Voice-First Multilingual AI Teacher for Indian Children (Classes 1–5)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**Tagline:** *Your Personal Teacher. Just Speak and Learn.*
 
-  <h1>Built with AI Studio</h2>
+Boli-Guru is an Android learning companion (Kotlin + Jetpack Compose + Material 3) built for children aged 6–11 across India, powered by **Firebase AI Logic**, **Firebase Firestore**, **Jetpack Credential Manager (Google Sign-In)**, and an **offline Room curriculum cache**.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Key Features
+1. **22 Scheduled Indian Languages + English (23 total)** in native script with capability status badges (UI, STT, TTS, AI), voice-triggered language switching, and native limitation notices.
+2. **"What Did You Learn Today?" (Daily Voice Revision)** — Warm greeting, conversational oral revision, Indian everyday examples, adaptive follow-ups, and session summary tracking.
+3. **Live Voice Teacher (`gemini-3.8-live`)** — Real-time bidirectional voice tutoring via the Firebase AI Logic Live API.
+4. **Camera-Based Textbook Learning (`gemini-3.8-flash`)** — CameraX live capture and zero-permission Android Photo Picker (`PickVisualMedia`), image rotation, multimodal explanation, story mode, and interactive voice quiz with honest unreadability guidance.
+5. **Homework Solver ("Ask Boli-Guru")** — Voice, text, or photo questions answered step-by-step with given information, method, everyday example, final answer, and a similar practice question.
+6. **Learn Through Stories (`gemini-3.8-flash` + `gemini-3.8-flash-tts`)** — Relatable Indian curriculum stories narrated aloud with quick modifiers ("Tell another story", "Make it shorter", "Read again") and comprehension checks.
+7. **Adaptive Voice Quiz** — Easy, Medium, and Challenging oral quizzes with semantic concept evaluation and progress summary.
+8. **My Learning Progress & Offline Support** — Cloud-synced history in Firestore plus pre-seeded Classes 1–5 Room offline lessons and automatic pending-session sync when connectivity returns.
+9. **Parent Mode** — 4-digit SHA-256 PIN gate, parent language picker, weekly AI study report + audio narration (`gemini-3.8-flash-tts`), guardian consent status, one-tap child data deletion, and Google Sign-Out.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Architecture & Models
+- **UI**: Jetpack Compose + Material 3 (`BoliGuruTheme`, Baloo 2 + Nunito bundled fonts, adaptive width constraints, edge-to-edge).
+- **State**: MVVM (`BoliGuruViewModel` + `StateFlow` + `collectAsStateWithLifecycle`).
+- **AI Stack (Firebase AI Logic — no client-side API key required)**:
+  - Structured tutoring, multimodal textbook OCR, homework, stories, quizzes, parent reports: `gemini-3.8-flash`
+  - Natural multilingual voice narration (TTS): `gemini-3.8-flash-tts` (with offline Android `TextToSpeech` fallback)
+  - Real-time live voice tutoring: `gemini-3.8-live`
+- **Cloud Persistence & Auth**: Firebase Firestore (custom database ID in `res/values/firebase_applet_config.xml`) secured by owner-scoped `firestore.rules` + Google Sign-In via Jetpack Credential Manager + Firebase App Check.
+- **Offline Cache**: Room (`BoliGuruDatabase`) storing built-in and saved lessons plus pending sync sessions.
+- **Provider Abstraction**: Clean interfaces (`AIModelProvider`, `ImageUnderstandingProvider`, `TextToSpeechProvider`, `SpeechRecognitionProvider`, plus optional `BhashiniPipelineService` contract) for future Bhashini/custom pipeline plug-in.
 
-</div>
+## Build & Test
+```bash
+gradle :app:compileDebugKotlin
+gradle :app:testDebugUnitTest
+```
+Firestore security rules tests (against local emulator):
+```bash
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+```
+See `docs/ARCHITECTURE_AND_API.md` for the Firestore data model and security architecture.

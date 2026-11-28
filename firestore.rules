@@ -1,0 +1,213 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidStudentProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 50 &&
+             data.classLevel is int && data.classLevel >= 1 && data.classLevel <= 5 &&
+             (!('educationBoard' in data) || (data.educationBoard is string && data.educationBoard.size() >= 2 && data.educationBoard.size() <= 80)) &&
+             data.preferredLanguageCode is string && data.preferredLanguageCode.size() >= 2 && data.preferredLanguageCode.size() <= 10 &&
+             data.parentLanguageCode is string && data.parentLanguageCode.size() >= 2 && data.parentLanguageCode.size() <= 10 &&
+             data.parentPinHash is string && data.parentPinHash.size() >= 4 && data.parentPinHash.size() <= 64 &&
+             data.guardianConsentGiven is bool &&
+             data.totalSessions is int && data.totalSessions >= 0 && data.totalSessions <= 100000 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLearningSession(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mode is string && data.mode in ['WHAT_I_LEARNED', 'LIVE_VOICE', 'TEXTBOOK', 'HOMEWORK', 'STORY', 'QUIZ'] &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+             data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 10 &&
+             data.summary is string && data.summary.size() <= 1500 &&
+             data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+             isBoundedStringList(data.conceptsUnderstood, 20) &&
+             isBoundedStringList(data.conceptsToRevise, 20) &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizAttempt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+             data.difficulty is string && data.difficulty in ['EASY', 'MEDIUM', 'CHALLENGING'] &&
+             data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 10 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 50 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 50 &&
+             data.partialCount is int && data.partialCount >= 0 && data.partialCount <= 50 &&
+             data.incorrectCount is int && data.incorrectCount >= 0 && data.incorrectCount <= 50 &&
+             data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+             isBoundedStringList(data.conceptsUnderstood, 20) &&
+             isBoundedStringList(data.conceptsToRevise, 20) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSavedLesson(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+             data.classLevel is int && data.classLevel >= 1 && data.classLevel <= 5 &&
+             data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 10 &&
+             data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 3000 &&
+             data.storyText is string && data.storyText.size() <= 4000 &&
+             data.exampleText is string && data.exampleText.size() <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- STUDENT PROFILE & SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'childName', 'classLevel', 'preferredLanguageCode',
+                         'parentLanguageCode', 'parentPinHash', 'guardianConsentGiven',
+                         'totalSessions', 'totalStars', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'childName', 'classLevel', 'educationBoard', 'preferredLanguageCode',
+                         'parentLanguageCode', 'parentPinHash', 'guardianConsentGiven',
+                         'totalSessions', 'totalStars', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudentProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidStudentProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update student preferences or guardian settings
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'childName', 'classLevel', 'educationBoard', 'preferredLanguageCode',
+                           'parentLanguageCode', 'parentPinHash', 'guardianConsentGiven', 'updatedAt'
+                         ]) ||
+                         // Action 2: Increment progress counters after a session or quiz
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalSessions', 'totalStars', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: learning_sessions
+      match /learning_sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'mode', 'subject', 'topic', 'languageCode',
+                           'summary', 'scorePercent', 'conceptsUnderstood',
+                           'conceptsToRevise', 'messageCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mode', 'subject', 'topic', 'languageCode',
+                           'summary', 'scorePercent', 'conceptsUnderstood',
+                           'conceptsToRevise', 'messageCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLearningSession(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidLearningSession(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().mode == existing().mode &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'subject', 'topic', 'languageCode', 'summary', 'scorePercent',
+                           'conceptsUnderstood', 'conceptsToRevise', 'messageCount', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      // Subcollection: quiz_attempts
+      match /quiz_attempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(attemptId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'subject', 'topic', 'difficulty', 'languageCode',
+                           'totalQuestions', 'correctCount', 'partialCount', 'incorrectCount',
+                           'scorePercent', 'conceptsUnderstood', 'conceptsToRevise', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'subject', 'topic', 'difficulty', 'languageCode',
+                           'totalQuestions', 'correctCount', 'partialCount', 'incorrectCount',
+                           'scorePercent', 'conceptsUnderstood', 'conceptsToRevise', 'createdAt'
+                         ]) &&
+                         isValidQuizAttempt(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(attemptId);
+      }
+
+      // Subcollection: saved_lessons
+      match /saved_lessons/{lessonId} {
+        allow get: if isOwner(userId) && isValidId(lessonId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(lessonId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'subject', 'topic', 'classLevel',
+                           'languageCode', 'explanation', 'storyText', 'exampleText', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'subject', 'topic', 'classLevel',
+                           'languageCode', 'explanation', 'storyText', 'exampleText', 'createdAt'
+                         ]) &&
+                         isValidSavedLesson(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(lessonId);
+      }
+    }
+  }
+}

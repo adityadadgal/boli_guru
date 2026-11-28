@@ -1,0 +1,6 @@
+{
+  "name": "Boli-Guru",
+  "description": "AI-powered voice-first personal teacher for Indian children in Classes 1–5 with multilingual tutoring, live voice conversation, textbook camera learning, homework solver, educational stories, oral quizzes, and parent reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
