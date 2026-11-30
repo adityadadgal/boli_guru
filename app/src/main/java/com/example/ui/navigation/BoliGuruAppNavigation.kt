@@ -59,7 +59,9 @@ import com.example.ui.screens.VoiceQuizScreen
 import com.example.viewmodel.BoliGuruViewModel
 import com.example.viewmodel.DataUiState
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.flowOf
 
 object BoliGuruRoutes {
     const val HOME = "home"
@@ -73,8 +75,17 @@ object BoliGuruRoutes {
 
 @Composable
 fun BoliGuruAppNavigation() {
-    val authFlow = remember { Firebase.auth.authStateFlow() }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val context = LocalContext.current
+    val isFirebaseInitialized = remember(context) {
+        FirebaseApp.getApps(context).isNotEmpty()
+    }
+    val authFlow = remember(isFirebaseInitialized) {
+        if (isFirebaseInitialized) Firebase.auth.authStateFlow() else flowOf(null)
+    }
+    val initialUser = remember(isFirebaseInitialized) {
+        if (isFirebaseInitialized) Firebase.auth.currentUser else null
+    }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = initialUser)
 
     if (currentUser == null) {
         AuthScreen(onAuthSuccess = { /* authStateFlow updates automatically */ })
